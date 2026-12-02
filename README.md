@@ -4,7 +4,7 @@
 
 **A local-first project & release tracker — built as a Chrome Extension**
 
-![Version](https://img.shields.io/badge/version-4.4.0-informational?style=flat-square)
+![Version](https://img.shields.io/badge/version-4.5.0-informational?style=flat-square)
 ![Platform](https://img.shields.io/badge/platform-Chrome%20Extension-4285F4?style=flat-square&logo=googlechrome&logoColor=white)
 ![Manifest](https://img.shields.io/badge/manifest-V3-success?style=flat-square)
 ![Stack](https://img.shields.io/badge/stack-Vanilla%20JS%20%2F%20HTML%20%2F%20CSS-F7DF1E?style=flat-square)
@@ -53,6 +53,27 @@ The current app version is displayed in the sidebar footer and is always read di
 ---
 
 ## What's New
+
+### v4.5.0
+
+#### Release Management & Release Points Sync
+- **Auto-sync Release Points tickets → Release Work Items** — tickets added to a Release Point checklist automatically sync into the linked Release Management record's **Work Items** field (matching by Linked Release, overlapping Project + Version, or Project + Title), with smart deduplication against existing shorthand or manual entries and clean updates when checklist tickets are edited, moved, or deleted.
+- **Historical & backup backfill** — existing previous releases and imported JSON backups automatically sync their linked Release Point tickets on startup and import.
+- **Redesigned Release Details modal** — wider single-scroll layout featuring a 4-column metadata grid, gradient developer avatar chips, clickable Jira work item pills with summary/status tooltips and a 1-click Copy button, linked Release Points readiness bars (click to jump straight to the Release Point), and cleanly formatted Markdown Release Notes with a Raw Text toggle and Copy Notes button.
+
+#### Release Points Ticket Status & Jira Copying
+- **Live Jira ticket status pills** — Release Points checklist items display each ticket's live Jira status (resolved from `state.jiraSync`, stored import metadata, or QA task outcomes) beside the assigned developer name, with category-matched indicator dots and status search support.
+- **1-click Jira link copy buttons** — added quick copy buttons beside "Open in Jira" in the Jira tickets table, Jira project header, expanded Jira issue details panel, Project Overview metadata, and Release Points checklist items, with toast confirmation and temporary checkmark feedback.
+
+#### QA Ticket Closing Enhancements
+- **"Still open" outcome state** — alongside **Verified & closed** and **Reopen**, QA checklists now support **Still open** for partially completed multi-checkpoint tickets, transitioning the Jira issue back to **In Progress** with a comment while tracking progress clearly in Work Done.
+- **Screenshot paste & Jira attachment upload** — paste (`Ctrl+V`) or drag-and-drop screenshots directly into the QA ticket closing composer; screenshots are saved with the outcome, previewable inline, and automatically uploaded as attachments to the Jira ticket.
+
+#### Jira Sync, Display Controls & Stability
+- **Jira board display management** — added **Remove Display** on Jira project cards and a **Display Projects** modal to choose which connected Jira projects appear on the board; hidden projects keep their connection metadata while being excluded from manual/background syncs to keep syncing fast.
+- **"Check now" & offline catch-up sync** — clicking **Check now** on Notifications runs both the Jira change watcher and the Ready-for-QA auto-task pipeline in parallel; startup catch-up sync (`lookbackMinutes: 1440`) recovers missed Jira updates after sleep or PC shutdown, and `rfqa` / `rfq` abbreviations map automatically to Ready for QA.
+- **UI & report fixes** — eliminated 2-second Tasks page scroll/layout fluctuation by preserving Kanban column scroll positions and gating background sync re-renders; fixed Excel report date filtering so active open tasks without completion dates are retained.
+- **Product Roadmap** — added [`ROADMAP.md`](ROADMAP.md) outlining future phases (Authentication, Role Modes, Cloud Sync / Pro, and Team Sharing).
 
 ### v4.4.0
 
@@ -916,7 +937,8 @@ DEVELOPER ─┬── PROJECT       (developer.projectIds[])
 
 ```
 project-extension/
-├── manifest.json            Chrome MV3 metadata, permissions, CSP (wasm-unsafe-eval), version (currently 4.3.1)
+├── manifest.json            Chrome MV3 metadata, permissions, CSP (wasm-unsafe-eval), version (currently 4.5.0)
+├── ROADMAP.md               Product roadmap and future commercialization plans
 ├── background.js            Service worker — tab lifecycle, scheduled automatic backup, scheduled Jira sync
 ├── backup.js                Shared JSON backup format, Backup/ folder path, auto-backup filename
 ├── jira.js                  Jira Cloud client (API token auth): test connection, projects, issue search, full issue fetch, project statuses, transitions, comments (ADF), changelog
@@ -935,7 +957,9 @@ project-extension/
 │   ├── projects.js          Projects (list, Kanban, environments, Project Details)
 │   ├── tasks.js             Tasks board, Calendar
 │   ├── insights.js          Project Insights
-│   ├── dnd.js / activity.js Drag and drop / Activity timeline
+│   ├── activity.js          Activity timeline
+│   ├── dnd.js               Drag and drop
+│   ├── help.js              Interactive Help & Architecture Guide modal
 │   ├── settings.js          Settings, modules, Developers page, Jira settings
 │   ├── events.js            Event delegation for page actions, filters
 │   ├── modals.js            Developer, project and task forms; detail modal

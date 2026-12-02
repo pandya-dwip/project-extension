@@ -384,7 +384,7 @@ const renderHelpStudio = (el) => {
       <!-- Footer Bar -->
       <div class="help-footer">
         <div>
-          <strong>Clair v4.4.0</strong> · WebAssembly SQLite · IndexedDB Durability · Zero External Trackers
+          <strong>Clair v4.5.0</strong> · WebAssembly SQLite · IndexedDB Durability · Zero External Trackers
         </div>
         <div>
           Press <kbd>Ctrl+K</kbd> anywhere to launch Command Actions

@@ -394,9 +394,11 @@ const attachCardListeners = () => {
               item.text = textVal;
               item.ticket = ticketVal;
               item.developerId = devVal;
-              const mk = ticketVal.match(/\/browse\/([A-Z][A-Z0-9_]*-\d+)/i) || ticketVal.match(/\b([A-Z][A-Z0-9_]+-\d+)\b/i);
+              const mk = ticketVal.match(/\/browse\/([A-Z][A-Z0-9_]*-\d+)/i) || ticketVal.match(/[?&]selectedIssue=([A-Z][A-Z0-9_]+-\d+)/i) || ticketVal.match(/\b([A-Z][A-Z0-9_]+-\d+)\b/i);
               if (mk) item.jiraKey = mk[1].toUpperCase();
+              else delete item.jiraKey;
               rp.updatedAt = new Date().toISOString();
+              if (typeof syncReleaseWorkItems === 'function') syncReleaseWorkItems();
               await storage.save();
               showToast('Checklist item updated!');
             }

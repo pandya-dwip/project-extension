@@ -703,7 +703,12 @@ const syncChecklistItemsFromDOM = () => {
       const ticketInp = row.querySelector('.rp-cl-ticket');
       const devSel = row.querySelector('.rp-cl-developer');
       if (textInp) rpChecklistItems[idx].text = textInp.value;
-      if (ticketInp) rpChecklistItems[idx].ticket = ticketInp.value;
+      if (ticketInp) {
+        rpChecklistItems[idx].ticket = ticketInp.value;
+        const mk = ticketInp.value.match(/\/browse\/([A-Z][A-Z0-9_]+-\d+)/i) || ticketInp.value.match(/[?&]selectedIssue=([A-Z][A-Z0-9_]+-\d+)/i) || ticketInp.value.match(/\b([A-Z][A-Z0-9_]+-\d+)\b/i);
+        if (mk) rpChecklistItems[idx].jiraKey = mk[1].toUpperCase();
+        else delete rpChecklistItems[idx].jiraKey;
+      }
       if (devSel) rpChecklistItems[idx].developerId = devSel.value;
     }
   });
@@ -973,6 +978,7 @@ const saveReleasePoint = async () => {
   if (!state.rpExpanded) state.rpExpanded = new Set();
   state.rpExpanded.add(savedRpId);
 
+  if (typeof syncReleaseWorkItems === 'function') syncReleaseWorkItems();
   await storage.save();
   closeModals();
   render();
@@ -992,6 +998,7 @@ const deleteReleasePt = async (id) => {
   if (!rp) return;
   state.releasePoints = state.releasePoints.filter(r => r.id !== id);
   logActivity(`Deleted release point "${rp.title}"`, 'delete');
+  if (typeof syncReleaseWorkItems === 'function') syncReleaseWorkItems();
   await storage.save();
   closeModals();
   render();

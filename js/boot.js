@@ -60,8 +60,11 @@ const init = async () => {
     await storage.save();
   }
 
-  // Sync project release dates with Release Management release dates
-  if (syncProjectReleaseDates()) {
+  // Sync project release dates and Release Point tickets with Release Management
+  let bootSynced = false;
+  if (syncProjectReleaseDates()) bootSynced = true;
+  if (typeof syncReleaseWorkItems === 'function' && syncReleaseWorkItems()) bootSynced = true;
+  if (bootSynced) {
     await storage.save();
   }
 

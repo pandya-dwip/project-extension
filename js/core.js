@@ -496,6 +496,8 @@ const importData = (file) => {
         state.releasePoints = data.releasePoints || [];
         state.noteFolders = data.noteFolders || [];
         state.notes = data.notes || [];
+        if (typeof syncProjectReleaseDates === 'function') syncProjectReleaseDates();
+        if (typeof syncReleaseWorkItems === 'function') syncReleaseWorkItems();
         await storage.save();
         render();
         updateStorageInfo();

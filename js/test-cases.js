@@ -2354,10 +2354,13 @@ const saveRelease = async () => {
 
   const now = new Date().toISOString();
   const versionSummary = versions.length > 0 ? versions.join(', ') : '—';
+  let savedReleaseId = id;
+  let prevWorkItems = '';
 
   if (id) {
     const idx = state.releases.findIndex(r => r.id === id);
     if (idx === -1) return;
+    prevWorkItems = String(state.releases[idx].workItems || '');
     state.releases[idx] = {
       ...state.releases[idx],
       name, projectId, projectIds, version, versions, description, managerName, status, workItems, notes, developerIds, releaseDate,
@@ -2366,8 +2369,9 @@ const saveRelease = async () => {
     logActivity(`Updated release "${name}" (${versionSummary}) [${status}]`, 'project');
     showToast('Release updated');
   } else {
+    savedReleaseId = 'rel-' + uid();
     state.releases.unshift({
-      id: 'rel-' + uid(),
+      id: savedReleaseId,
       name, projectId, projectIds, version, versions, description, managerName, status, workItems, notes, developerIds, releaseDate,
       createdAt: now, updatedAt: now
     });
@@ -2376,6 +2380,12 @@ const saveRelease = async () => {
   }
 
   syncProjectReleaseDates();
+  if (typeof syncReleaseWorkItems === 'function') {
+    syncReleaseWorkItems({
+      targetReleaseIds: [savedReleaseId],
+      preserveManual: Boolean(id && workItems !== '' && workItems !== prevWorkItems)
+    });
+  }
 
   await storage.save();
   closeModals();

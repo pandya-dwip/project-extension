@@ -645,12 +645,16 @@ const hideModal = (id) => {
 
 const openDetailModal = (type, id) => {
   const detailEl = document.getElementById('detailModal');
-  if (detailEl) detailEl.classList.toggle('modal-qa', type === 'task' && !!(state.tasks.find(t => t.id === id) || {}).autoQa);
+  if (detailEl) {
+    detailEl.classList.toggle('modal-qa', type === 'task' && !!(state.tasks.find(t => t.id === id) || {}).autoQa);
+    detailEl.classList.toggle('modal-release', type === 'release');
+  }
   activeDetailType = type;
   activeDetailId = id;
 
   const titleEl = document.getElementById('detailModalTitle');
   const bodyEl = document.getElementById('detailModalBody');
+  if (bodyEl) bodyEl.onclick = null;
 
   if (type === 'task') {
     const task = state.tasks.find(t => t.id === id);
@@ -878,45 +882,196 @@ const openDetailModal = (type, id) => {
     if (!release) return;
 
     titleEl.textContent = 'Release Details';
-    const statusClass = (release.status || 'Draft').toLowerCase().replace(' ', '');
+    const statusClass = (release.status || 'Draft').toLowerCase().replace(/\s+/g, '');
 
-    // Multi-project (new) or legacy single projectId
     const relProjectIds = release.projectIds || (release.projectId ? [release.projectId] : []);
-    const relProjNames = relProjectIds.map(pid => { const p = state.projects.find(x => x.id === pid); return p ? p.name : null; }).filter(Boolean);
-
-    // Multi-version (new) or legacy single version
+    const relProjects = relProjectIds.map(pid => state.projects.find(x => x.id === pid)).filter(Boolean);
+    const relProjNames = relProjects.map(p => p.name);
     const relVersions = release.versions || (release.version ? [release.version] : []);
 
     const devsList = (release.developerIds || []).map(devId => {
       const dev = state.developers.find(d => d.id === devId);
-      return dev ? `<span class="release-dev-pill" style="font-size: 11px; padding: 2px 8px; margin-top: 2px;">${dev.name}</span>` : null;
+      if (!dev) return null;
+      const initials = (dev.name || '').split(' ').map(n => n[0]).filter(Boolean).join('').substring(0, 2).toUpperCase() || 'DV';
+      const avatarBg = typeof getAvatarGradient === 'function' ? getAvatarGradient(dev.name) : 'var(--accent)';
+      return `<span class="project-dev-badge"><span class="project-dev-badge-avatar" style="background:${avatarBg}">${initials}</span><span class="project-dev-badge-name">${escapeHtml(dev.name)}</span></span>`;
     }).filter(Boolean).join('');
 
-    bodyEl.innerHTML = `
-      <div class="detail-container">
-        <div class="detail-header-section" style="gap:6px;flex-wrap:wrap;">
-          <span class="detail-badge release-status ${statusClass}">${release.status}</span>
-          ${relProjNames.map(n => `<span class="detail-project-tag">${n}</span>`).join('')}
-          ${relVersions.map(v => `<span class="detail-version-tag">${v}</span>`).join('')}
-        </div>
-        <h3 class="detail-title">${release.name}</h3>
+    // Resolve Jira issue info & browse URL for a ticket key
+    const findJiraMeta = (key) => {
+      const upper = String(key || '').toUpperCase();
+      if (state.jiraSync && upper) {
+        for (const rec of state.jiraSync) {
+          const iss = (rec.issues || []).find(i => i.key && i.key.toUpperCase() === upper);
+          if (iss) return iss;
+        }
+      }
+      const linkedProj = relProjects.find(p => p.jira && p.jira.site);
+      if (linkedProj && upper) return { key: upper, url: `${linkedProj.jira.site.replace(/\/+$/, '')}/browse/${upper}` };
+      return null;
+    };
 
-        <div class="detail-meta-grid">
+    // Render work items as interactive ticket pills when it is a list of tickets, else clean text with clickable keys
+    const renderWorkItemsContent = (rawStr) => {
+      const raw = String(rawStr || '').trim();
+      if (!raw) return { html: '<span class="no-desc">No work items linked</span>', count: 0 };
+
+      const segments = raw.split(/[,;\n]+/).map(s => s.trim()).filter(Boolean);
+      const parsedTokens = [];
+      let lastPrefix = '';
+      let isPureTicketList = segments.length > 0;
+
+      for (const seg of segments) {
+        const km = seg.match(/^([A-Z][A-Z0-9_]+)\s*-\s*(\d+)$/i);
+        if (km) {
+          lastPrefix = km[1].toUpperCase();
+          parsedTokens.push({ label: `${lastPrefix}-${km[2]}`, key: `${lastPrefix}-${km[2]}` });
+        } else if (lastPrefix && /^\d+$/.test(seg)) {
+          const full = `${lastPrefix}-${seg}`;
+          parsedTokens.push({ label: full, key: full });
+        } else if (/^https?:\/\//i.test(seg) || seg.length <= 28) {
+          const innerKey = seg.match(/\b([A-Z][A-Z0-9_]+-\d+)\b/i);
+          if (innerKey) lastPrefix = innerKey[1].split('-')[0].toUpperCase();
+          else lastPrefix = '';
+          parsedTokens.push({ label: seg, key: innerKey ? innerKey[1].toUpperCase() : '', url: /^https?:\/\//i.test(seg) ? seg : '' });
+        } else {
+          isPureTicketList = false;
+          break;
+        }
+      }
+
+      if (isPureTicketList && parsedTokens.length) {
+        const chips = parsedTokens.map(tk => {
+          const iss = tk.key ? findJiraMeta(tk.key) : null;
+          const href = tk.url || (iss && iss.url) || '';
+          const tip = iss && iss.summary ? `${tk.label}: ${iss.summary}${iss.status ? ` (${iss.status})` : ''}` : tk.label;
+          if (href) {
+            return `<a class="rdm-ticket-chip link" href="${escapeHtml(href)}" target="_blank" rel="noopener noreferrer" title="${escapeHtml(tip)}">
+              <span>${escapeHtml(tk.label)}</span>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M18 13v6a2 2 0 01-2 2H5a2 2 0 01-2-2V8a2 2 0 012-2h6M15 3h6v6M10 14L21 3"/></svg>
+            </a>`;
+          }
+          return `<span class="rdm-ticket-chip" title="${escapeHtml(tip)}">${escapeHtml(tk.label)}</span>`;
+        }).join('');
+        return { html: `<div class="rdm-tickets-wrap">${chips}</div>`, count: parsedTokens.length };
+      }
+
+      // Mixed/prose workItems: escape and highlight embedded Jira keys
+      const escaped = escapeHtml(raw).replace(/\b([A-Z][A-Z0-9_]+-\d+)\b/g, (m) => {
+        const iss = findJiraMeta(m);
+        if (iss && iss.url) {
+          const tip = iss.summary ? `${m}: ${iss.summary}` : m;
+          return `<a class="rdm-inline-key" href="${escapeHtml(iss.url)}" target="_blank" rel="noopener noreferrer" title="${escapeHtml(tip)}">${m}</a>`;
+        }
+        return `<span class="rdm-inline-key">${m}</span>`;
+      });
+      return { html: `<div class="rdm-work-prose">${escaped}</div>`, count: 0 };
+    };
+
+    const formatInlineMd = (txt) => {
+      let s = escapeHtml(txt);
+      s = s.replace(/(https?:\/\/[^\s<]+)/g, (u) => `<a href="${u}" target="_blank" rel="noopener noreferrer">${u}</a>`);
+      s = s.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
+      s = s.replace(/`([^`]+)`/g, '<code>$1</code>');
+      return s;
+    };
+
+    const formatReleaseNotesHtml = (notes) => {
+      const lines = String(notes || '').replace(/\r\n/g, '\n').split('\n');
+      const out = [];
+      for (const rawLine of lines) {
+        const line = rawLine.trimEnd();
+        const trimmed = line.trim();
+        if (!trimmed) {
+          out.push('<div class="rdm-notes-gap"></div>');
+          continue;
+        }
+        if (/^[-=]{3,}$/.test(trimmed)) {
+          out.push('<hr class="rdm-notes-hr" />');
+          continue;
+        }
+        const headingMatch = trimmed.match(/^#{1,6}\s+(.*)$/);
+        if (headingMatch) {
+          out.push(`<div class="rdm-notes-h">${formatInlineMd(headingMatch[1])}</div>`);
+          continue;
+        }
+        const indent = (line.match(/^(\s*)/) || ['', ''])[1].length;
+        const bulletMatch = trimmed.match(/^(?:[*•]|-(?!-))\s+(.*)$/);
+        if (bulletMatch) {
+          const sub = indent >= 2 ? ' sub' : '';
+          out.push(`<div class="rdm-notes-li${sub}"><span class="rdm-notes-dot">•</span><span>${formatInlineMd(bulletMatch[1])}</span></div>`);
+          continue;
+        }
+        const numMatch = trimmed.match(/^(\d+\.)\s+(.*)$/);
+        if (numMatch) {
+          out.push(`<div class="rdm-notes-num"><span class="rdm-notes-idx">${escapeHtml(numMatch[1])}</span><span>${formatInlineMd(numMatch[2])}</span></div>`);
+          continue;
+        }
+        if (/^Subject:\s*/i.test(trimmed)) {
+          out.push(`<div class="rdm-notes-subject">${formatInlineMd(trimmed)}</div>`);
+          continue;
+        }
+        out.push(`<p class="rdm-notes-p">${formatInlineMd(trimmed)}</p>`);
+      }
+      return out.join('');
+    };
+
+    const linkedRps = (state.releasePoints || []).filter(rp =>
+      (typeof releasesForPoint === 'function' ? releasesForPoint(rp, state.releases).some(r => r.id === release.id) : rp.releaseId === release.id)
+    );
+    const rpSectionHtml = linkedRps.length ? `
+      <div class="rdm-section">
+        <div class="rdm-section-head">
+          <span class="detail-meta-label">Linked Release Points <span class="rdm-count">${linkedRps.length}</span></span>
+        </div>
+        <div class="rdm-rp-list">
+          ${linkedRps.map(rp => {
+            const items = rp.checklistItems || [];
+            const done = items.filter(i => i.done).length;
+            const total = items.length;
+            const pct = total ? Math.round((done / total) * 100) : 0;
+            const isDone = !!rp.isCompleted || (total > 0 && done === total);
+            return `
+              <button type="button" class="rdm-rp-card ${isDone ? 'done' : ''}" data-rdm="open-rp" data-id="${escapeHtml(rp.id)}" title="Open in Release Points">
+                <div class="rdm-rp-main">
+                  <span class="rdm-rp-title">${escapeHtml(rp.title)}</span>
+                  <span class="rdm-rp-bar"><span style="width:${pct}%"></span></span>
+                </div>
+                <span class="rdm-rp-stat">${done}/${total} checks</span>
+                <svg class="rdm-rp-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 18l6-6-6-6"/></svg>
+              </button>`;
+          }).join('')}
+        </div>
+      </div>` : '';
+
+    const workItemsRendered = renderWorkItemsContent(release.workItems);
+    const workItemCount = workItemsRendered.count;
+
+    bodyEl.innerHTML = `
+      <div class="rdm-wrap">
+        <div class="rdm-hero">
+          <div class="detail-header-section" style="gap:6px;flex-wrap:wrap;">
+            <span class="detail-badge release-status ${statusClass}">${escapeHtml(release.status || 'Draft')}</span>
+            ${relProjNames.map(n => `<span class="detail-project-tag">${escapeHtml(n)}</span>`).join('')}
+            ${relVersions.map(v => `<span class="detail-version-tag">${escapeHtml(v)}</span>`).join('')}
+          </div>
+          <h3 class="rdm-title">${escapeHtml(release.name)}</h3>
+        </div>
+
+        <div class="rdm-meta-grid">
           <div class="detail-meta-item">
             <span class="detail-meta-label">Release Manager</span>
-            <div class="detail-meta-value">${release.managerName || '–'}</div>
+            <div class="detail-meta-value">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" class="meta-icon"><circle cx="12" cy="8" r="4"/><path d="M4 20c0-4 3.6-7 8-7s8 3 8 7"/></svg>
+              <span>${escapeHtml(release.managerName || '–')}</span>
+            </div>
           </div>
           <div class="detail-meta-item">
-            <span class="detail-meta-label">Release Date</span>
-            <div class="detail-meta-value">${release.releaseDate ? fmtDate(release.releaseDate) : '–'}</div>
-          </div>
-          <div class="detail-meta-item" style="grid-column: span 2;">
-            <span class="detail-meta-label">Work Items</span>
-            <div class="detail-meta-value">${release.workItems || '–'}</div>
-          </div>
-          <div class="detail-meta-item" style="grid-column: span 2;">
-            <span class="detail-meta-label">Developers Involved</span>
-            <div class="detail-meta-value" style="display:flex; flex-wrap:wrap; gap:4px;">${devsList || '<span style="color:var(--text-muted);font-style:italic">None linked</span>'}</div>
+            <span class="detail-meta-label">${release.status === 'Released' ? 'Release Date' : 'Target Date'}</span>
+            <div class="detail-meta-value">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" class="meta-icon"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>
+              <span>${release.releaseDate ? fmtDate(release.releaseDate) : '–'}</span>
+            </div>
           </div>
           <div class="detail-meta-item">
             <span class="detail-meta-label">Created</span>
@@ -926,21 +1081,74 @@ const openDetailModal = (type, id) => {
             <span class="detail-meta-label">Last Updated</span>
             <div class="detail-meta-value">${timeAgo(release.updatedAt || release.createdAt)}</div>
           </div>
+          <div class="detail-meta-item rdm-meta-full">
+            <span class="detail-meta-label">Developers Involved</span>
+            <div class="detail-meta-value" style="flex-wrap:wrap;gap:6px;margin-top:2px;">${devsList || '<span style="color:var(--text-muted);font-style:italic">None linked</span>'}</div>
+          </div>
         </div>
 
-        <div class="detail-desc-section">
-          <span class="detail-meta-label">Description</span>
-          <div class="detail-desc-content">${formatFullDescription(release.description) || '<span class="no-desc">No description provided.</span>'}</div>
+        <div class="rdm-section">
+          <div class="rdm-section-head">
+            <span class="detail-meta-label">Work Items ${workItemCount > 1 ? `<span class="rdm-count">${workItemCount}</span>` : ''}</span>
+            ${(release.workItems || '').trim() ? `<button type="button" class="btn-ghost rdm-mini-btn" data-rdm="copy-workitems" title="Copy work items list"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1"/></svg>Copy</button>` : ''}
+          </div>
+          <div class="rdm-card">${workItemsRendered.html}</div>
+        </div>
+
+        ${rpSectionHtml}
+
+        <div class="rdm-section">
+          <div class="rdm-section-head">
+            <span class="detail-meta-label">Description</span>
+          </div>
+          <div class="rdm-card rdm-desc">${release.description ? formatFullDescription(escapeHtml(release.description)) : '<span class="no-desc">No description provided.</span>'}</div>
         </div>
 
         ${release.notes ? `
-          <div class="detail-desc-section" style="margin-top:16px;">
-            <span class="detail-meta-label">Release Notes</span>
-            <pre class="detail-notes-content" style="white-space: pre-wrap; font-family: var(--font-mono); font-size: 11.5px; background: var(--surface-2); padding: 12px; border-radius: var(--radius-sm); border: 1px solid var(--border); max-height: 200px; overflow-y: auto; margin-top:6px; color: var(--text-secondary);">${release.notes}</pre>
+          <div class="rdm-section">
+            <div class="rdm-section-head">
+              <span class="detail-meta-label">Release Notes</span>
+              <div class="rdm-notes-actions">
+                <button type="button" class="btn-ghost rdm-mini-btn" data-rdm="toggle-notes-mode" title="Switch between formatted view and raw text">Raw text</button>
+                <button type="button" class="btn-ghost rdm-mini-btn" data-rdm="copy-notes" title="Copy release notes for email"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1"/></svg>Copy Notes</button>
+              </div>
+            </div>
+            <div class="rdm-notes-box" id="rdmNotesFormatted">${formatReleaseNotesHtml(release.notes)}</div>
+            <pre class="rdm-notes-raw" id="rdmNotesRaw" style="display:none;">${escapeHtml(release.notes)}</pre>
           </div>
         ` : ''}
       </div>
     `;
+
+    bodyEl.onclick = (e) => {
+      const btn = e.target.closest('[data-rdm]');
+      if (!btn || activeDetailType !== 'release' || activeDetailId !== release.id) return;
+      const act = btn.dataset.rdm;
+      if (act === 'copy-workitems') {
+        navigator.clipboard.writeText(release.workItems || '').then(() => showToast('Work items copied to clipboard!'), () => showToast('Could not copy', 'error'));
+      } else if (act === 'copy-notes') {
+        if (typeof copyReleaseNotesToClipboard === 'function') copyReleaseNotesToClipboard(release.id);
+        else navigator.clipboard.writeText(release.notes || '').then(() => showToast('Release notes copied to clipboard!'));
+      } else if (act === 'toggle-notes-mode') {
+        const fmt = document.getElementById('rdmNotesFormatted');
+        const rawEl = document.getElementById('rdmNotesRaw');
+        if (!fmt || !rawEl) return;
+        const showRaw = rawEl.style.display === 'none';
+        fmt.style.display = showRaw ? 'none' : '';
+        rawEl.style.display = showRaw ? '' : 'none';
+        btn.textContent = showRaw ? 'Formatted' : 'Raw text';
+      } else if (act === 'open-rp') {
+        const rpId = btn.dataset.id;
+        closeModals();
+        if (typeof openReleasePointOnPage === 'function') {
+          openReleasePointOnPage(rpId);
+        } else {
+          if (!state.rpExpanded) state.rpExpanded = new Set();
+          state.rpExpanded.add(rpId);
+          setView('release-points');
+        }
+      }
+    };
   } else if (type === 'testcase') {
     const tc = state.testCases.find(t => t.id === id);
     if (!tc) return;

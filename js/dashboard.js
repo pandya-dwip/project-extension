@@ -157,6 +157,184 @@ const syncProjectReleaseDates = () => {
   return changed;
 };
 
+// ─── Sync Release Points Tickets -> Release Management Work Items ───
+const rpChecklistTicketLabel = (item) => {
+  if (!item) return '';
+  if (item.jiraKey) return String(item.jiraKey).trim().toUpperCase();
+  const raw = String(item.ticket || '').trim();
+  if (!raw) return '';
+  const jiraMatch = raw.match(/\/browse\/([A-Z][A-Z0-9_]+-\d+)/i) || raw.match(/[?&]selectedIssue=([A-Z][A-Z0-9_]+-\d+)/i);
+  if (jiraMatch) return jiraMatch[1].toUpperCase();
+  const keyMatch = raw.match(/^([A-Z][A-Z0-9_]+-\d+)$/i);
+  if (keyMatch) return keyMatch[1].toUpperCase();
+  if (/^(https?:\/\/|www\.)/i.test(raw)) {
+    try {
+      const url = new URL(raw.startsWith('www.') ? 'https://' + raw : raw);
+      const segs = url.pathname.split('/').filter(Boolean);
+      const last = segs.length ? decodeURIComponent(segs[segs.length - 1]) : '';
+      if (last) return /^[A-Z][A-Z0-9_]+-\d+$/i.test(last) ? last.toUpperCase() : last;
+    } catch (e) { /* keep raw */ }
+  }
+  return raw;
+};
+
+const normWorkItemTicket = (tk) => {
+  const s = String(tk || '').trim();
+  const m = s.match(/^([A-Z][A-Z0-9_]+)\s*-\s*(\d+)$/i);
+  return m ? `${m[1].toUpperCase()}-${m[2]}` : s.toLowerCase();
+};
+
+const releasesForPoint = (rp, releases = state.releases || []) => {
+  if (!rp || !releases.length) return [];
+  if (rp.releaseId) {
+    const r = releases.find(x => x.id === rp.releaseId);
+    if (r) return [r];
+  }
+  const pids = rp.projectIds || (rp.projectId ? [rp.projectId] : []);
+  if (!pids.length) return [];
+  const cores = (rp.versions || []).map(rpVersionCore).filter(Boolean);
+  if (cores.length) {
+    const byVer = releases.filter(r =>
+      releaseProjectIdsOf(r).some(p => pids.includes(p)) &&
+      releaseVersionsOf(r).some(v => cores.includes(rpVersionCore(v)))
+    );
+    if (byVer.length) return byVer;
+  }
+  const normTitle = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+  const t = normTitle(rp.title);
+  if (!t) return [];
+  return releases.filter(r =>
+    releaseProjectIdsOf(r).some(p => pids.includes(p)) &&
+    normTitle(r.name) === t
+  );
+};
+
+const workItemsKnownTokens = (str) => {
+  const keys = new Set();
+  const exact = new Set();
+  const s0 = String(str || '');
+  if (!s0.trim()) return { keys, exact };
+  let lastPrefix = '';
+  s0.split(/[,;\n|()]+/).forEach(seg => {
+    const s = seg.trim();
+    if (!s) return;
+    exact.add(s.toLowerCase());
+    const ms = [...s.matchAll(/\b([A-Z][A-Z0-9_]+)\s*-\s*(\d+)\b/gi)];
+    if (ms.length) {
+      ms.forEach(m => {
+        const prefix = m[1].toUpperCase();
+        keys.add(`${prefix}-${m[2]}`);
+        lastPrefix = prefix;
+      });
+      if (ms.length === 2 && /^\s*[A-Z][A-Z0-9_]+\s*-\s*\d+\s+(?:to|-|–)\s+[A-Z][A-Z0-9_]+\s*-\s*\d+\s*$/i.test(s)) {
+        const p1 = ms[0][1].toUpperCase(), n1 = parseInt(ms[0][2], 10);
+        const p2 = ms[1][1].toUpperCase(), n2 = parseInt(ms[1][2], 10);
+        if (p1 === p2 && n2 >= n1 && n2 - n1 <= 500) {
+          for (let n = n1; n <= n2; n++) keys.add(`${p1}-${n}`);
+        }
+      }
+    } else if (lastPrefix && /^\d+$/.test(s)) {
+      keys.add(`${lastPrefix}-${s}`);
+    } else {
+      lastPrefix = '';
+    }
+  });
+  return { keys, exact };
+};
+
+const workItemsContainsTicket = (known, label) => {
+  const clean = String(label || '').trim();
+  if (!clean) return true;
+  const km = clean.match(/^([A-Z][A-Z0-9_]+)\s*-\s*(\d+)$/i);
+  if (km && known.keys.has(`${km[1].toUpperCase()}-${km[2]}`)) return true;
+  return known.exact.has(clean.toLowerCase());
+};
+
+const syncReleaseWorkItems = (opts = {}) => {
+  if (!state.releases || !state.releasePoints) return false;
+  const targetIds = opts.targetReleaseIds ? new Set(opts.targetReleaseIds) : null;
+  const preserveManual = !!opts.preserveManual;
+
+  const byRelease = new Map();
+  state.releases.forEach(r => byRelease.set(r.id, []));
+  state.releasePoints.forEach(rp => {
+    releasesForPoint(rp, state.releases).forEach(r => {
+      const list = byRelease.get(r.id);
+      if (!list) return;
+      (rp.checklistItems || []).forEach(it => {
+        const lbl = rpChecklistTicketLabel(it);
+        if (!lbl) return;
+        const nLbl = normWorkItemTicket(lbl);
+        if (!list.some(x => normWorkItemTicket(x) === nLbl)) list.push(lbl);
+      });
+    });
+  });
+
+  let changed = false;
+  state.releases.forEach(r => {
+    if (targetIds && !targetIds.has(r.id)) return;
+    const desired = byRelease.get(r.id) || [];
+    const desiredNorms = new Set(desired.map(normWorkItemTicket));
+    const prevAdded = Array.isArray(r._rpAddedTickets) ? r._rpAddedTickets : [];
+    const prevWorkItems = String(r.workItems || '');
+
+    if (!preserveManual) {
+      // Remove any previously auto-synced ticket that is no longer in any linked Release Point.
+      const staleNorms = new Set(prevAdded.map(normWorkItemTicket).filter(n => !desiredNorms.has(n)));
+      if (staleNorms.size > 0 && r.workItems) {
+        const kept = String(r.workItems)
+          .split(',')
+          .map(p => p.trim())
+          .filter(p => p && !staleNorms.has(normWorkItemTicket(p)));
+        r.workItems = kept.join(', ');
+      }
+
+      const known = workItemsKnownTokens(r.workItems);
+      const toAdd = [];
+      desired.forEach(tk => {
+        if (!workItemsContainsTicket(known, tk)) {
+          toAdd.push(tk);
+          const km = tk.match(/^([A-Z][A-Z0-9_]+)\s*-\s*(\d+)$/i);
+          if (km) known.keys.add(`${km[1].toUpperCase()}-${km[2]}`);
+          known.exact.add(tk.toLowerCase());
+        }
+      });
+
+      if (toAdd.length) {
+        const cur = String(r.workItems || '').trim();
+        r.workItems = cur ? `${cur}, ${toAdd.join(', ')}` : toAdd.join(', ');
+      }
+
+      const finalKnown = workItemsKnownTokens(r.workItems);
+      const nextAdded = [];
+      const seenAdded = new Set();
+      [...prevAdded.filter(tk => desiredNorms.has(normWorkItemTicket(tk))), ...toAdd].forEach(tk => {
+        const nk = normWorkItemTicket(tk);
+        if (!seenAdded.has(nk) && workItemsContainsTicket(finalKnown, tk)) {
+          seenAdded.add(nk);
+          nextAdded.push(tk);
+        }
+      });
+
+      if (String(r.workItems || '') !== prevWorkItems || JSON.stringify(prevAdded) !== JSON.stringify(nextAdded)) {
+        if (nextAdded.length) r._rpAddedTickets = nextAdded;
+        else delete r._rpAddedTickets;
+        changed = true;
+      }
+    } else {
+      const finalKnown = workItemsKnownTokens(r.workItems);
+      const nextAdded = prevAdded.filter(tk => desiredNorms.has(normWorkItemTicket(tk)) && workItemsContainsTicket(finalKnown, tk));
+      if (JSON.stringify(prevAdded) !== JSON.stringify(nextAdded)) {
+        if (nextAdded.length) r._rpAddedTickets = nextAdded;
+        else delete r._rpAddedTickets;
+        changed = true;
+      }
+    }
+  });
+
+  return changed;
+};
+
 // ─── Dashboard sections ──────────────────────────────────
 const DB_ICONS = {
   clock: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',
