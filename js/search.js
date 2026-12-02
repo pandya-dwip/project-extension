@@ -163,23 +163,32 @@ const buildPaletteCommands = (q) => {
   }
 
   // 6. Help & User Guide
-  if (isCmdMode || matches('Help & Guide', 'help', 'guide', 'docs', 'readme', 'relations', 'architecture', 'how')) {
+  if (isCmdMode || matches('Help & Guide', 'help', 'guide', 'docs', 'readme', 'relations', 'architecture', 'workflows', 'diagrams', 'how')) {
     commands.push({
-      title: '> Help: System Guide & Module Relationships',
-      sub: 'Learn how each page works, relational data flows, and shortcuts',
+      title: '> Help: System Guide & Architecture',
+      sub: 'Full documentation page covering local-first SQLite architecture, modules, and shortcuts',
       badge: 'Help',
       icon: 'help',
       run: () => {
-        if (typeof openHelpModal === 'function') openHelpModal('overview');
+        if (typeof openHelpPage === 'function') openHelpPage('overview');
+      }
+    });
+    commands.push({
+      title: '> Help: Flow Diagrams & Workflows',
+      sub: 'Visual flowcharts for Jira QA closing, Release Work Items sync, and system ER diagrams',
+      badge: 'Help',
+      icon: 'help',
+      run: () => {
+        if (typeof openHelpPage === 'function') openHelpPage('workflows');
       }
     });
     commands.push({
       title: '> Help: Module Relationships Map',
-      sub: 'Interactive visual architecture showing how Projects, Tasks, Jira & Releases connect',
+      sub: 'Interactive ER diagram showing how Projects, Tasks, Jira & Releases connect',
       badge: 'Help',
       icon: 'help',
       run: () => {
-        if (typeof openHelpModal === 'function') openHelpModal('relations');
+        if (typeof openHelpPage === 'function') openHelpPage('relations');
       }
     });
   }

@@ -5,6 +5,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Clair – Task & Project Tracker</title>
+  <link rel="icon" type="image/png" href="assets/icon48.png" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link
@@ -19,7 +20,12 @@
     <!-- Sidebar -->
     <aside class="sidebar">
       <div class="sidebar-logo">
-        <div class="logo-mark">C</div>
+        <div class="logo-mark" aria-hidden="true">
+          <svg viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <path d="M20.5 10.7A7.5 7.5 0 1 0 20.5 21.3" stroke="#ffffff" stroke-width="3.2" stroke-linecap="round"/>
+            <path d="M22.2 12.1Q22.2 16 26.1 16Q22.2 16 22.2 19.9Q22.2 16 18.3 16Q22.2 16 22.2 12.1Z" fill="#ffffff"/>
+          </svg>
+        </div>
         <span class="logo-text">Clair</span>
       </div>
 
@@ -169,7 +175,7 @@
             </svg>
             <span>Settings</span>
           </button>
-          <button class="nav-item" data-action="open-help" id="sidebarHelpNavBtn" title="Help & System Guide">
+          <button class="nav-item" data-view="help" id="sidebarHelpNavBtn" title="Help & System Guide">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
               <circle cx="12" cy="12" r="10" />
               <path d="M9.09 9a3 3 0 015.83 1c0 2-3 3-3 3" />
@@ -182,14 +188,6 @@
       </nav>
 
       <div class="sidebar-footer">
-        <button type="button" class="sidebar-help-pill" data-action="open-help" id="sidebarHelpPill" title="Open User Guide & Architecture Reference">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <circle cx="12" cy="12" r="10" />
-            <path d="M9.09 9a3 3 0 015.83 1c0 2-3 3-3 3" />
-            <circle cx="12" cy="17" r="0.8" fill="currentColor" stroke="none" />
-          </svg>
-          <span>Help &amp; Guide</span>
-        </button>
         <div class="app-version-tag" id="appVersion">Version 4.5.0</div>
       </div>
     </aside>

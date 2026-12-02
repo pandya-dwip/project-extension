@@ -123,7 +123,8 @@ const init = async () => {
       if (el.dataset.view) {
         setView(el.dataset.view);
       } else if (el.dataset.action === 'open-help') {
-        if (typeof openHelpModal === 'function') openHelpModal('overview');
+        if (typeof openHelpPage === 'function') openHelpPage('overview');
+        else if (typeof openHelpModal === 'function') openHelpModal('overview');
       }
     });
   });
@@ -461,14 +462,13 @@ const init = async () => {
     if (e.target.files.length) importData(e.target.files[0]);
   });
 
-  // Help Triggers (Topbar + Sidebar + Footer)
+  // Help Triggers (Topbar)
   const handleOpenHelp = (e) => {
     if (e) { e.preventDefault(); e.stopPropagation(); }
-    if (typeof openHelpModal === 'function') openHelpModal('overview');
+    if (typeof openHelpPage === 'function') openHelpPage('overview');
+    else if (typeof openHelpModal === 'function') openHelpModal('overview');
   };
   document.getElementById('topbarHelpBtn')?.addEventListener('click', handleOpenHelp);
-  document.getElementById('sidebarHelpNavBtn')?.addEventListener('click', handleOpenHelp);
-  document.getElementById('sidebarHelpPill')?.addEventListener('click', handleOpenHelp);
 
   // Search (Global search removed; guard if present, and delegate Ctrl+K to in-page search)
   const searchInput = document.getElementById('globalSearch');

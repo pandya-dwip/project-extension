@@ -42,7 +42,8 @@ const setView = (view) => {
     notes: 'Notes',
     developers: 'Developer Management',
     activity: 'Activity',
-    settings: 'Settings'
+    settings: 'Settings',
+    help: 'Help & System Guide'
   };
 
   document.getElementById('pageTitle').textContent = titles[view] || 'Clair';
@@ -103,6 +104,7 @@ const render = () => {
     case 'developers': ct.innerHTML = renderDevelopers(); break;
     case 'activity': ct.innerHTML = renderActivity(); break;
     case 'settings': ct.innerHTML = renderSettings(); break;
+    case 'help': ct.innerHTML = typeof renderHelpPage === 'function' ? renderHelpPage() : ''; if (typeof initHelpPage === 'function') initHelpPage(); break;
   }
 
   if (state.view === 'projects' && state.projectsViewMode === 'kanban') {
