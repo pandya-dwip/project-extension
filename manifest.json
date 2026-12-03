@@ -3,7 +3,7 @@
   "name": "Clair – Task & Project Tracker",
   "short_name": "Clair",
   "version": "5.0.0",
-  "description": "Local-first engineering & release tracker with optional Google/Email cloud sync (Supabase), Jira integration, auto QA tasks, and SQLite persistence.",
+  "description": "Track projects, tasks, releases, and test cases fast in your browser, with Google cloud sync, Jira integration, and backups.",
   "minimum_chrome_version": "116",
   "permissions": [
     "storage",

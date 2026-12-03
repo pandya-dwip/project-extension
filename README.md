@@ -955,17 +955,22 @@ DEVELOPER ─┬── PROJECT       (developer.projectIds[])
 ```
 project-extension/
 ├── manifest.json            Chrome MV3 metadata, permissions, CSP (wasm-unsafe-eval), version (currently 5.0.0)
-├── ROADMAP.md               Product roadmap and future commercialization plans
-├── supabase/
-│   └── schema.sql           PostgreSQL schema, profile trigger, indexes, and RLS policies for Supabase
-├── supabase-config.example.js  Template for Supabase URL & Publishable/Anon key (copy -> supabase-config.js, gitignored)
-├── background.js            Service worker — tab lifecycle, scheduled automatic backup, scheduled Jira sync
-├── backup.js                Shared JSON backup format, Backup/ folder path, auto-backup filename
-├── jira.js                  Jira Cloud client (API token auth): test connection, projects, issue search, full issue fetch, project statuses, transitions, comments (ADF), changelog
-├── jiracore.js              Shared by page + service worker: status categories/auto-mapping, Jira sync + automatic QA task pipeline, schedule slots
-├── offscreen.html / .js     Hidden page that builds the auto-backup file (blob URL) for the service worker
 ├── index.html               Static shell: sidebar, top bar, modals, form controls
-├── js/                      Single-page controller, split by area (loaded in this order by index.html):
+├── background.js            Service worker — tab lifecycle, scheduled automatic backup, scheduled Jira sync
+├── supabase-config.example.js  Template for Supabase URL & Publishable/Anon key (copy -> supabase-config.js, gitignored)
+├── README.md                Documentation & changelog
+├── ROADMAP.md               Product roadmap and future commercialization plans
+├── css/
+│   └── style.css            Complete light/dark stylesheet with CSS custom properties
+├── lib/                     Shared engine modules (loaded by both UI page & service worker)
+│   ├── db.js                ClairDB — SQLite WASM persistence layer, schema, migration, snapshot
+│   ├── backup.js            Shared JSON backup format, Backup/ folder path, auto-backup filename
+│   ├── jira.js              Jira Cloud client (API token auth): statuses, transitions, comments (ADF), attachments
+│   └── jiracore.js          Shared Jira sync + Ready-for-QA auto-task pipeline & schedule slots
+├── offscreen/               Hidden page used by service worker to build auto-backup blob URLs
+│   ├── offscreen.html
+│   └── offscreen.js
+├── js/                      Single-page UI controller, loaded in order by index.html:
 │   ├── core.js              Constants, state, storage, theme, utilities, import/export, toasts
 │   ├── excel-report.js      Excel report export
 │   ├── jira-page.js         Jira page: dashboard, Sync Now card, ticket panel
@@ -979,7 +984,7 @@ project-extension/
 │   ├── insights.js          Project Insights
 │   ├── dnd.js               Drag and drop
 │   ├── activity.js          Activity timeline
-│   ├── settings.js          Settings, modules, Developers page, Jira settings
+│   ├── settings.js          Settings, modules, Developers page, Jira & Account settings
 │   ├── events.js            Event delegation for page actions, filters
 │   ├── modals.js            Developer, project and task forms; detail modal
 │   ├── releases.js          Release Management
@@ -989,15 +994,16 @@ project-extension/
 │   ├── help.js              Full-page interactive Help & System Guide with architecture diagrams
 │   ├── auth.js              Supabase Auth (Google PKCE OAuth + Email) & bidirectional cloud sync engine
 │   └── boot.js              Start-up (init) and global listeners
-├── db.js                    ClairDB — SQLite persistence layer, schema, migration, snapshot (~260 lines)
-├── style.css                Complete stylesheet with CSS custom properties (~10 600 lines)
-├── sql-wasm.js              sql.js (SQLite → WebAssembly) loader, vendored
-├── sql-wasm.wasm            SQLite compiled to WebAssembly
-├── chart.umd.min.js         Bundled Chart.js v4.4.4 (local, no CDN)
-├── xlsx.full.min.js         Bundled Excel library for spreadsheet operations
-├── exceljs.min.js           Bundled Excel workbook generation library (report export)
-├── generate_import_file.js  Dev utility — generates sample test data
-├── testcases_to_import.csv  Sample test case CSV for import testing
+├── supabase/
+│   └── schema.sql           PostgreSQL schema, profile trigger, indexes, and RLS policies for Supabase
+├── vendor/                  Vendored local third-party libraries (MV3 CSP compliant, no CDN):
+│   ├── sql-wasm.js / .wasm  sql.js (SQLite → WebAssembly)
+│   ├── chart.umd.min.js     Chart.js v4.4.4
+│   ├── xlsx.full.min.js     SheetJS Excel/CSV parser
+│   └── exceljs.min.js       ExcelJS workbook generator
+├── dev/                     Development & QA test utilities:
+│   ├── generate_import_file.js
+│   └── testcases_to_import.csv
 ├── assets/
 │   ├── icon16.png
 │   ├── icon48.png

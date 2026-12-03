@@ -43,7 +43,7 @@ chrome.tabs.onRemoved.addListener((tabId) => {
 // moving 16:00 → 18:00 after a 16:00 backup still runs again at 18:00.
 // Status lives in chrome.storage.local, never in Clair's SQLite file, so the
 // background can't race with an open Clair tab that is saving data.
-importScripts('backup.js'); // ClairBackup.DIR / autoFilename — same as the manual export
+importScripts('lib/backup.js'); // ClairBackup.DIR / autoFilename — same as the manual export
 
 const BACKUP_ALARM = 'clair-daily-backup';
 const DEFAULT_BACKUP_TIME = '18:00';
@@ -85,7 +85,7 @@ async function ensureOffscreen() {
   const contexts = await chrome.runtime.getContexts({ contextTypes: ['OFFSCREEN_DOCUMENT'] });
   if (contexts.length) return;
   await chrome.offscreen.createDocument({
-    url: 'offscreen.html',
+    url: 'offscreen/offscreen.html',
     reasons: ['BLOBS'],
     justification: 'Build the daily Clair JSON backup file for download'
   });
@@ -190,7 +190,7 @@ maybeBackup();
 // Clair's SQLite data (jiraQa), not here. If a Clair page is open it does the run (its
 // in-memory state stays the only writer); otherwise the worker loads the database, runs
 // it, and saves — open pages reload on the DB_SAVED broadcast.
-importScripts('sql-wasm.js', 'db.js', 'jira.js', 'jiracore.js');
+importScripts('vendor/sql-wasm.js', 'lib/db.js', 'lib/jira.js', 'lib/jiracore.js');
 const JIRA_ALARM = 'clair-jira-qa-sync';
 
 async function syncJiraAlarm() {

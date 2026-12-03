@@ -959,6 +959,7 @@ const ClairSync = (() => {
   let lastError = '';
   let pushTimer = null;
   let syncInFlight = null;
+  let syncEpoch = 0;
   let suppressingTrack = false;
   let meta = { lastSyncAt: '', syncedIdsByTable: {}, syncedHashesByTable: {}, pendingDeletes: {}, userId: '' };
 
@@ -1213,7 +1214,7 @@ const ClairSync = (() => {
     let uploaded = 0;
 
     const flushChunk = async () => {
-      if (!chunk.length) return;
+      if (!chunk.length || !ClairAuth.isSignedIn()) return;
       if (uploaded === 0) {
         setStatus('syncing', rows.length > MAX_CHUNK_ROWS ? `Uploading ${local} (0/${rows.length})…` : `Uploading ${local}…`);
       }
@@ -1232,6 +1233,7 @@ const ClairSync = (() => {
     };
 
     for (const row of rows) {
+      if (!ClairAuth.isSignedIn()) return uploaded;
       const approxBytes = JSON.stringify(row).length + 4;
       if (chunk.length >= MAX_CHUNK_ROWS || (chunk.length > 0 && chunkBytes + approxBytes > MAX_CHUNK_BYTES)) {
         await flushChunk();
@@ -1245,13 +1247,14 @@ const ClairSync = (() => {
     const delMap = (meta.pendingDeletes && meta.pendingDeletes[local]) || {};
     const delEntries = Object.entries(delMap);
     let deletedCount = 0;
-    if (delEntries.length) {
+    if (delEntries.length && ClairAuth.isSignedIn()) {
       const delPayload = delEntries.map(([id, deletedAt]) => ({
         user_id: userId,
         id,
         deleted_at: deletedAt || new Date().toISOString()
       }));
       for (let i = 0; i < delPayload.length; i += 100) {
+        if (!ClairAuth.isSignedIn()) return uploaded + deletedCount;
         await ClairAuth.restFetch(`/${remote}?on_conflict=user_id,id`, {
           method: 'POST',
           headers: { Prefer: 'resolution=merge-duplicates' },
@@ -1273,24 +1276,31 @@ const ClairSync = (() => {
     }
     if (syncInFlight) return syncInFlight;
 
+    const myEpoch = syncEpoch;
+    const isAborted = () => myEpoch !== syncEpoch || !ClairAuth.isSignedIn();
+
     syncInFlight = (async () => {
       setStatus('syncing', 'Checking sync status…');
       await loadMeta();
+      if (isAborted()) { setStatus('idle'); return false; }
       const user = ClairAuth.getUser();
       const userId = user && user.id;
-      if (!userId) return false;
+      if (!userId) { setStatus('idle'); return false; }
 
       if (typeof ClairAuth.ensureOwnerIsolation === 'function') {
         await ClairAuth.ensureOwnerIsolation(userId);
       }
+      if (isAborted()) { setStatus('idle'); return false; }
 
       try {
         if (mode === 'push') {
           let totalPushed = 0;
           const hasBaseline = meta.syncedHashesByTable && Object.keys(meta.syncedHashesByTable).length > 0;
           for (const t of SYNC_TABLES) {
+            if (isAborted()) { setStatus('idle'); return false; }
             totalPushed += await pushTable(userId, t, { onlyChanged: hasBaseline });
           }
+          if (isAborted()) { setStatus('idle'); return false; }
           if (totalPushed > 0 || manual) {
             await pushPrefs(userId);
             await ClairAuth.restFetch(`/profiles?id=eq.${encodeURIComponent(userId)}`, {
@@ -1313,6 +1323,7 @@ const ClairSync = (() => {
         let remoteLiveCount = 0;
         let remoteRawCount = 0;
         for (let i = 0; i < SYNC_TABLES.length; i += 4) {
+          if (isAborted()) { setStatus('idle'); return false; }
           const batch = SYNC_TABLES.slice(i, i + 4);
           await Promise.all(batch.map(async (t) => {
             const list = await fetchAllRemoteRows(userId, t.remote);
@@ -1321,6 +1332,7 @@ const ClairSync = (() => {
             remoteRawCount += list.length;
             remoteLiveCount += list.filter(r => !r.deleted_at).length;
           }));
+          if (isAborted()) { setStatus('idle'); return false; }
           if (typeof ClairAuth.setPrepProgress === 'function') {
             const batchPct = 45 + Math.round(((i + batch.length) / SYNC_TABLES.length) * 35);
             ClairAuth.setPrepProgress(`Synced ${Math.min(i + batch.length, SYNC_TABLES.length)} of ${SYNC_TABLES.length} modules…`, batchPct, 2);
@@ -1415,8 +1427,10 @@ const ClairSync = (() => {
         // Only push records that are missing in Supabase or locally newer/modified (0 POSTs if already in sync!)
         let uploadedChanges = 0;
         for (const t of SYNC_TABLES) {
+          if (isAborted()) { setStatus('idle'); return false; }
           uploadedChanges += await pushTable(userId, t, { remoteById: remoteMapByTable[t.local] });
         }
+        if (isAborted()) { setStatus('idle'); return false; }
         if (uploadedChanges > 0 || remoteRawCount === 0 || manual) {
           setStatus('syncing', 'Saving preferences…');
           await pushPrefs(userId);
@@ -1426,6 +1440,7 @@ const ClairSync = (() => {
           });
         }
 
+        if (isAborted()) { setStatus('idle'); return false; }
         updateSyncedIdSnapshot();
         setStatus('synced');
         await saveMeta();
@@ -1434,13 +1449,18 @@ const ClairSync = (() => {
         }
         return true;
       } catch (e) {
-        console.error('ClairSync failed:', e);
+        if (isAborted() || (e && (e.status === 401 || e.message === 'Not signed in'))) {
+          console.warn('ClairSync halted (session inactive):', (e && e.message) || e);
+          setStatus('idle');
+          return false;
+        }
+        console.warn('ClairSync failed:', e);
         const msg = (e && e.message) || 'Unknown sync error';
         setStatus('error', msg);
         if (manual || notifyOnError) showToast(`Cloud sync error: ${msg}`, 'error');
         return false;
       } finally {
-        syncInFlight = null;
+        if (myEpoch === syncEpoch) syncInFlight = null;
       }
     })();
 
@@ -1453,6 +1473,7 @@ const ClairSync = (() => {
   };
 
   const resetStateOnSignOut = () => {
+    syncEpoch++;
     clearTimeout(pushTimer);
     syncInFlight = null;
     syncProgress = '';
