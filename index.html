@@ -188,7 +188,7 @@
       </nav>
 
       <div class="sidebar-footer">
-        <div class="app-version-tag" id="appVersion">Version 4.5.0</div>
+        <div class="app-version-tag" id="appVersion">Version 5.0.0</div>
       </div>
     </aside>
 
@@ -245,8 +245,11 @@
             </svg>
             <span class="nav-badge" data-notify-badge hidden>0</span>
           </button>
+          <div id="topbarAccountArea"></div>
         </div>
       </header>
+
+      <div id="guestSyncBanner" class="guest-banner" style="display:none;"></div>
 
       <!-- Content -->
       <div class="content" id="mainContent">
@@ -1589,6 +1592,7 @@
   <script src="backup.js"></script>
   <script src="jira.js"></script>
   <script src="jiracore.js"></script>
+  <script src="supabase-config.js"></script>
   <!-- App code, in this order (classic scripts share one global scope) -->
   <script src="js/core.js"></script>
   <script src="js/excel-report.js"></script>
@@ -1612,6 +1616,7 @@
   <script src="js/test-cases.js"></script>
   <script src="js/notes.js"></script>
   <script src="js/help.js"></script>
+  <script src="js/auth.js"></script>
   <script src="js/boot.js"></script>
 </body>
 

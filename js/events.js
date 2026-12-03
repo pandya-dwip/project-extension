@@ -217,6 +217,23 @@ const attachCardListeners = () => {
         const tab = document.getElementById(`st-tab-${state.settingsSection}`);
         if (tab) tab.focus();
       }
+      else if (action === 'acct-open-login') { if (typeof ClairAuth !== 'undefined') ClairAuth.showAuthScreen('signin'); }
+      else if (action === 'acct-sign-out') { if (typeof ClairAuth !== 'undefined') await ClairAuth.signOut(); }
+      else if (action === 'acct-sync-now') { if (typeof ClairSync !== 'undefined') await ClairSync.syncAll({ mode: 'merge', manual: true }); }
+      else if (action === 'acct-copy-redirect') {
+        const u = btn.dataset.url || '';
+        if (u) navigator.clipboard.writeText(u).then(() => showToast('Redirect URL copied! Paste it in Supabase Auth -> Redirect URLs.', 'success'), () => showToast('Could not copy URI', 'error'));
+      }
+      else if (action === 'acct-save-supa') {
+        const u = (document.getElementById('supaUrlInput')?.value || '').trim();
+        const k = (document.getElementById('supaKeyInput')?.value || '').trim();
+        if (!u || !k) { showToast('Enter both Supabase Project URL and Anon Key', 'error'); return; }
+        await ClairAuth.saveOverrideConfig(u, k);
+        ClairAuth.renderTopbarAccount();
+        ClairAuth.renderGuestBanner();
+        render();
+        showToast('Supabase test credentials saved! You can now sign in.', 'success');
+      }
       else if (action === 'rpa-expand-all' || action === 'rpa-collapse-all') {
         const open = action === 'rpa-expand-all';
         document.querySelectorAll('.rpa-item').forEach(el => toggleRpAccordion(el.dataset.id, open));
@@ -752,6 +769,13 @@ const attachCardListeners = () => {
       chrome.storage.local.set({ autoBackupEnabled: on })
         .then(() => showToast(on ? `Automatic backup enabled (daily at ${fmtBackupTime(autoBackupTimeOf())})` : 'Automatic backup disabled'))
         .catch(() => { e.target.checked = !on; showToast('Could not change the automatic backup setting', 'error'); });
+      return;
+    }
+    if (e.target.id === 'acctAutoSyncToggle') {
+      if (typeof ClairSync !== 'undefined') {
+        ClairSync.setAutoSyncEnabled(e.target.checked);
+        showToast(e.target.checked ? 'Automatic cloud sync enabled' : 'Automatic cloud sync paused');
+      }
       return;
     }
     const calSortSelect = e.target.closest('[data-cal-sort]');

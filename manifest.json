@@ -2,8 +2,8 @@
   "manifest_version": 3,
   "name": "Clair – Task & Project Tracker",
   "short_name": "Clair",
-  "version": "4.5.0",
-  "description": "Local-first tracker for projects, tasks, releases and test cases, with Jira sync, auto QA tasks and daily backups. Data stays local.",
+  "version": "5.0.0",
+  "description": "Local-first engineering & release tracker with optional Google/Email cloud sync (Supabase), Jira integration, auto QA tasks, and SQLite persistence.",
   "minimum_chrome_version": "116",
   "permissions": [
     "storage",
@@ -11,7 +11,11 @@
     "downloads",
     "alarms",
     "offscreen",
-    "notifications"
+    "notifications",
+    "identity"
+  ],
+  "host_permissions": [
+    "https://*.supabase.co/*"
   ],
   "optional_host_permissions": [
     "https://*.atlassian.net/*"

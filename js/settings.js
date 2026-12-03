@@ -764,6 +764,7 @@ const wireJiraImportPanel = () => {
 // existing handlers (theme, default view, module toggles, export/import/report,
 // automatic backup, Jira, clear database) work unchanged.
 const SETTINGS_SECTIONS = [
+  { key: 'account', label: 'Account & Cloud', desc: 'Login, sync & setup', icon: '<circle cx="12" cy="8" r="4"/><path d="M4 20c0-4 3.6-7 8-7s8 3 8 7"/>' },
   { key: 'general', label: 'General', desc: 'Theme & startup', icon: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/>' },
   { key: 'modules', label: 'Modules', desc: 'Sidebar navigation', icon: '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>' },
   { key: 'data', label: 'Data & Backups', desc: 'Export, import, auto-backup', icon: '<ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v6c0 1.66 3.58 3 8 3s8-1.34 8-3V5"/><path d="M4 11v6c0 1.66 3.58 3 8 3s8-1.34 8-3v-6"/>' },
@@ -886,6 +887,8 @@ const renderSettings = () => {
           ${stat((state.developers || []).length, 'Developers')}
           ${stat(`${dbSizeKb} KB`, 'Data size')}
         </div>`);
+  } else if (section === 'account') {
+    body = typeof renderAccountSettings === 'function' ? renderAccountSettings() : '';
   } else if (section === 'qa') {
     body = renderQaSettings();
   } else if (section === 'notifications') {

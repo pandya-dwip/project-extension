@@ -2,9 +2,9 @@
 
 # Clair
 
-**A local-first project & release tracker — built as a Chrome Extension**
+**A local-first project & release tracker with optional cloud sync — built as a Chrome Extension**
 
-![Version](https://img.shields.io/badge/version-4.5.0-informational?style=flat-square)
+![Version](https://img.shields.io/badge/version-5.0.0-informational?style=flat-square)
 ![Platform](https://img.shields.io/badge/platform-Chrome%20Extension-4285F4?style=flat-square&logo=googlechrome&logoColor=white)
 ![Manifest](https://img.shields.io/badge/manifest-V3-success?style=flat-square)
 ![Stack](https://img.shields.io/badge/stack-Vanilla%20JS%20%2F%20HTML%20%2F%20CSS-F7DF1E?style=flat-square)
@@ -40,9 +40,9 @@ Track projects, tasks, releases, test cases, and your team — entirely in your 
 
 ## Overview
 
-Clair is a single-page Chrome Extension (Manifest V3) for coordinating software projects, tasks, release cycles, and developer assignments — with zero backend, zero build step, and zero cloud dependency.
+Clair is a single-page Chrome Extension (Manifest V3) for coordinating software projects, tasks, release cycles, test cases, and developer assignments — with zero build step and optional **Supabase Auth + PostgreSQL cloud sync**.
 
-All data is stored in a real **SQLite database** running in-browser via [sql.js](https://github.com/sql-js/sql.js) (SQLite compiled to WebAssembly), persisted to **IndexedDB** so it survives reloads, browser restarts, and extension updates. Existing installs are migrated automatically and exactly once — legacy `chrome.storage.local` (or `localStorage`, in standalone mode) data is read, inserted into SQLite inside a transaction, verified, and only then cleared. A JSON export/import flow still provides backup and cross-device portability on top of that.
+All data runs primarily against a local **SQLite database** in-browser via [sql.js](https://github.com/sql-js/sql.js) (SQLite compiled to WebAssembly), persisted to **IndexedDB** so it works offline with near-zero latency and survives reloads, browser restarts, and extension updates. Existing installs migrate automatically into SQLite, and signing in with Google or Email/Password enables seamless multi-device cloud backup & synchronization (while local-only **Guest Mode** works without an account).
 
 The UI also supports **light and dark themes** — either following the OS setting automatically, or pinned explicitly from Settings → General (the choice persists in the database).
 
@@ -53,6 +53,22 @@ The current app version is displayed in the sidebar footer and is always read di
 ---
 
 ## What's New
+
+### v5.0.0
+
+#### Authentication, Google Sign-In & Guest Mode
+- **Google OAuth & Email/Password Login ([`js/auth.js`](js/auth.js))** — native MV3 authentication powered by Supabase Auth and `chrome.identity.launchWebAuthFlow` (PKCE S256 via Web Crypto API, zero external SDK scripts), complete with Sign Up, Forgot Password reset, and mutex-locked single-use refresh token rotation.
+- **Local-First Guest Mode** — continue locally without creating an account (`Guest Mode`), with a dismissible reminder banner and seamless migration of your existing local workspace when you sign in later.
+- **Multi-Account Data Isolation** — signing out flushes your account state, clears local workspace tables cleanly, and redirects directly to the login page (`#authScreen`); signing in with another Google/Email account isolates each user's data completely.
+
+#### Supabase Cloud Sync Engine & Schema (`supabase/schema.sql`)
+- **Complete 14-table Supabase schema ([`supabase/schema.sql`](supabase/schema.sql))** — `profiles` (auto-provisioned via trigger on `auth.users`), `user_preferences`, and all 12 Clair workspace tables (`projects`, `developers`, `tasks`, `insights`, `releases`, `release_points`, `test_modules`, `test_cases`, `note_folders`, `notes`, `activity_logs`, `jira_qa_state`) using `(user_id, id)` composite primary keys and strict Row Level Security (`auth.uid() = user_id`). Jira API tokens remain strictly local per browser.
+- **Smart Incremental & Paginated Sync** — fetches remote tables in parallel paginated batches (`limit=1000&offset=...` for >1,000 test cases), skips unchanged records via FNV-1a record hashing (`0` redundant uploads on app open), chunks large payloads cleanly (`≤ 240 KB` / max `40` rows per POST for tasks with screenshots), resolves multi-device edits via timestamp LWW merging, and propagates soft-deletes (`deleted_at`).
+- **Animated Workspace Preparation Screen** — signing into an existing cloud account displays a full-screen animated preparation view (`Preparing your dashboard…`) with live sync progress and reveals the dashboard only once all data is hydrated and rendered.
+- **Account & Cloud Sync UI** — added topbar account avatar/pill with live sync status dot & dropdown, **Settings → Account & Cloud** tab (manual **Sync Now**, Auto-Sync toggle, Extension Redirect URI copy helper), and gitignored [`supabase-config.example.js`](supabase-config.example.js) setup.
+
+#### Brand Identity & Full-Page Help Center
+- **Custom Clair Emblem & Interactive Documentation Page ([`js/help.js`](js/help.js))** — upgraded the Clair logo mark across the sidebar, login shell, and manifests, and replaced the old Help modal with a full-page interactive **Help & Guide** system featuring custom SVG architecture flowcharts, ER hub maps, module reference docs, and command cheat sheets.
 
 ### v4.5.0
 
@@ -507,8 +523,9 @@ No installation tool needed. Choose one of two modes:
 
 1. Open `chrome://extensions` in Chrome or any Chromium-based browser.
 2. Enable **Developer mode** (toggle in the top-right corner).
-3. Click **Load unpacked** and select this project folder.
-4. Click the **Clair** icon in your browser toolbar.
+3. *(Optional, for Google/Email Cloud Sync)* Copy `supabase-config.example.js` to `supabase-config.js` (gitignored), add your Supabase Project URL & Publishable/Anon key, run `supabase/schema.sql` in your Supabase SQL Editor, and enable Google Sign-In in Supabase Auth providers using the Extension Redirect URI shown in **Settings → Account & Cloud**.
+4. Click **Load unpacked** and select this project folder.
+5. Click the **Clair** icon in your browser toolbar.
 
 The app opens in a dedicated tab. Clicking the icon again focuses the same tab instead of opening a new one.
 
@@ -937,8 +954,11 @@ DEVELOPER ─┬── PROJECT       (developer.projectIds[])
 
 ```
 project-extension/
-├── manifest.json            Chrome MV3 metadata, permissions, CSP (wasm-unsafe-eval), version (currently 4.5.0)
+├── manifest.json            Chrome MV3 metadata, permissions, CSP (wasm-unsafe-eval), version (currently 5.0.0)
 ├── ROADMAP.md               Product roadmap and future commercialization plans
+├── supabase/
+│   └── schema.sql           PostgreSQL schema, profile trigger, indexes, and RLS policies for Supabase
+├── supabase-config.example.js  Template for Supabase URL & Publishable/Anon key (copy -> supabase-config.js, gitignored)
 ├── background.js            Service worker — tab lifecycle, scheduled automatic backup, scheduled Jira sync
 ├── backup.js                Shared JSON backup format, Backup/ folder path, auto-backup filename
 ├── jira.js                  Jira Cloud client (API token auth): test connection, projects, issue search, full issue fetch, project statuses, transitions, comments (ADF), changelog
@@ -957,9 +977,8 @@ project-extension/
 │   ├── projects.js          Projects (list, Kanban, environments, Project Details)
 │   ├── tasks.js             Tasks board, Calendar
 │   ├── insights.js          Project Insights
-│   ├── activity.js          Activity timeline
 │   ├── dnd.js               Drag and drop
-│   ├── help.js              Interactive Help & Architecture Guide modal
+│   ├── activity.js          Activity timeline
 │   ├── settings.js          Settings, modules, Developers page, Jira settings
 │   ├── events.js            Event delegation for page actions, filters
 │   ├── modals.js            Developer, project and task forms; detail modal
@@ -967,6 +986,8 @@ project-extension/
 │   ├── release-points.js    Release Points
 │   ├── test-cases.js        Test Case Management, Excel import
 │   ├── notes.js             Notes
+│   ├── help.js              Full-page interactive Help & System Guide with architecture diagrams
+│   ├── auth.js              Supabase Auth (Google PKCE OAuth + Email) & bidirectional cloud sync engine
 │   └── boot.js              Start-up (init) and global listeners
 ├── db.js                    ClairDB — SQLite persistence layer, schema, migration, snapshot (~260 lines)
 ├── style.css                Complete stylesheet with CSS custom properties (~10 600 lines)
@@ -1012,7 +1033,8 @@ project-extension/
 | `navigator.locks` (Web Locks) | One Jira sync and one change check at a time across the page and the service worker; serialises updates to the notification list |
 | `chrome.runtime.getURL` | Resolves the extension-relative `index.html` and `sql-wasm.wasm` URLs |
 | `chrome.permissions.request / contains / remove` | Optional `https://*.atlassian.net/*` host permission — requested when saving a Jira configuration, removed on disconnect |
-| `chrome.storage.local` (`jiraConfig`) | Jira site, email, API token, and connected account name — unencrypted, never exported |
+| `chrome.identity.launchWebAuthFlow / getRedirectURL` | Handles Google OAuth PKCE login flow cleanly inside Chrome MV3 without external CDN scripts (`identity` permission + `https://*.supabase.co/*` host permission) |
+| `chrome.storage.local` (`jiraConfig`, `clair_auth_*`) | Local storage for Jira credentials (never synced/exported), Supabase Auth session tokens, active account owner ID, and incremental sync hashes |
 | `chrome.runtime.getManifest` | Reads the app version for the sidebar badge |
 | `indexedDB` (standard Web API, not Chrome-specific) | Durable storage for the exported SQLite database file — the actual ongoing persistence layer, in both extension and standalone modes |
 

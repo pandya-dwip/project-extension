@@ -8,3 +8,6 @@ Thumbs.db
 # IDE / Editor settings
 .vscode/
 .claude/
+
+# Supabase local credentials (copy supabase-config.example.js -> supabase-config.js)
+supabase-config.js

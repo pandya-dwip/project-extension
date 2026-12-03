@@ -124,7 +124,7 @@ const storage = {
 
   async save() {
     setTimeout(() => { try { syncWatchProjects(); } catch (e) { /* page still starting */ } }, 0);
-    return ClairDB.save({
+    const res = await ClairDB.save({
       projects: state.projects,
       tasks: state.tasks,
       tests: state.tests,
@@ -141,6 +141,10 @@ const storage = {
       jiraPending: state.jiraPending || [],
       jiraQa: state.jiraQa || []
     });
+    if (typeof ClairSync !== 'undefined') {
+      ClairSync.trackDeletionsAndSchedulePush();
+    }
+    return res;
   }
 };
 

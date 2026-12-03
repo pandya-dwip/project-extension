@@ -864,6 +864,27 @@ const init = async () => {
   const startView = (state.defaultView && document.querySelector(`.nav-item[data-view="${state.defaultView}"]`)) ? state.defaultView : 'dashboard';
   setView(startView);
   updateStorageInfo();
+  if (typeof ClairAuth !== 'undefined') {
+    await ClairAuth.init();
+    if (ClairAuth.isSignedIn() && typeof ClairSync !== 'undefined') {
+      const localEmpty = (state.projects || []).length === 0 && (state.tasks || []).length === 0 && (state.testCases || []).length === 0;
+      if (localEmpty) {
+        ClairAuth.showAuthScreen('preparing');
+        try {
+          await ClairSync.onLogin();
+          if (typeof applyModuleVisibility === 'function') applyModuleVisibility();
+          const hydratedView = (state.defaultView && document.querySelector(`.nav-item[data-view="${state.defaultView}"]`)) ? state.defaultView : 'dashboard';
+          setView(hydratedView);
+        } catch (e) {
+          console.warn('Initial cloud hydration skipped:', e);
+        } finally {
+          ClairAuth.hideAuthScreen();
+        }
+      } else {
+        ClairSync.onLogin().catch(e => console.warn('Initial cloud sync skipped:', e));
+      }
+    }
+  }
   document.documentElement.dataset.ready = '1'; // start-up finished (used by tests and devtools)
 
   // Catch up with Jira if connected (e.g. PC was asleep or off, or tickets moved to RFQA):
