@@ -218,6 +218,7 @@ const attachCardListeners = () => {
         if (tab) tab.focus();
       }
       else if (action === 'acct-open-login') { if (typeof ClairAuth !== 'undefined') ClairAuth.showAuthScreen('signin'); }
+      else if (action === 'start-tour') { if (typeof ClairTour !== 'undefined') ClairTour.start({ skipWelcome: false }); }
       else if (action === 'acct-sign-out') { if (typeof ClairAuth !== 'undefined') await ClairAuth.signOut(); }
       else if (action === 'acct-sync-now') { if (typeof ClairSync !== 'undefined') await ClairSync.syncAll({ mode: 'merge', manual: true }); }
       else if (action === 'acct-copy-redirect') {

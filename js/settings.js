@@ -640,17 +640,85 @@ const openJiraImportPanel = (projectId) => {
     panel.innerHTML = head + `<div class="jira-state error">${jiraEsc(problem)}</div>`;
     return;
   }
-  jiraImport = { projectId: proj.id, site: proj.jira.site, projectKey: proj.jira.projectKey, query: '', issues: [], nextPageToken: null, selected: new Map(), req: 0, loading: false, error: '' };
+  jiraImport = {
+    projectId: proj.id,
+    site: proj.jira.site,
+    projectKey: proj.jira.projectKey,
+    query: '',
+    assignee: '',
+    knownAssignees: new Map(), // key (lowercase name) -> { value: 'id:...' | 'name:...', label }
+    issues: [],
+    nextPageToken: null,
+    selected: new Map(),
+    req: 0,
+    loading: false,
+    error: ''
+  };
+  const syncRec = (state.jiraSync || []).find(r => r.projectId === proj.id);
+  if (syncRec && Array.isArray(syncRec.issues)) {
+    syncRec.issues.forEach(i => addKnownJiraAssignee(jiraImport, i.assigneeAccountId, i.assignee));
+  }
+
   panel.innerHTML = head + `
-    <div class="jira-import-search">
-      <input type="text" id="jiraIssueSearch" placeholder="Search by key (e.g. ${jiraEsc(proj.jira.projectKey)}-142) or title…" autocomplete="off" spellcheck="false" />
+    <div class="jira-import-controls">
+      <div class="jira-import-search">
+        <input type="text" id="jiraIssueSearch" placeholder="Search by key (e.g. ${jiraEsc(proj.jira.projectKey)}-142) or title…" autocomplete="off" spellcheck="false" />
+      </div>
+      <select id="jiraIssueAssignee" class="jira-import-assignee" title="Filter tickets by assignee" aria-label="Filter tickets by assignee"></select>
     </div>
     <div class="jira-issue-list" id="jiraIssueList"></div>
     <div class="jira-import-foot">
       <span id="jiraSelCount" class="jira-sel-count">0 selected</span>
       <button type="button" class="btn-accent" id="jiraImportConfirmBtn" data-jira-imp="import" disabled>Add selected</button>
     </div>`;
+  renderJiraAssigneeOptions();
+  loadProjectJiraAssignees(jiraImport);
   loadJiraIssues();
+};
+
+const addKnownJiraAssignee = (ji, accountId, displayName) => {
+  if (!ji || !displayName) return;
+  const label = String(displayName).trim();
+  if (!label) return;
+  const k = label.toLowerCase();
+  const prev = ji.knownAssignees.get(k);
+  const acct = String(accountId || '').trim();
+  if (acct) {
+    const nextVal = `id:${acct}`;
+    if (prev && prev.value === `name:${label}` && ji.assignee === prev.value) {
+      ji.assignee = nextVal;
+    }
+    ji.knownAssignees.set(k, { value: nextVal, label });
+  } else if (!prev) {
+    ji.knownAssignees.set(k, { value: `name:${label}`, label });
+  }
+};
+
+const renderJiraAssigneeOptions = () => {
+  const sel = document.getElementById('jiraIssueAssignee');
+  const ji = jiraImport;
+  if (!sel || !ji) return;
+  const sorted = Array.from(ji.knownAssignees.values()).sort((a, b) => a.label.localeCompare(b.label));
+  const opts = [
+    `<option value="">All assignees</option>`,
+    `<option value="__me__">Assigned to me${state.jira && state.jira.accountName ? ` (${jiraEsc(state.jira.accountName)})` : ''}</option>`,
+    `<option value="__unassigned__">Unassigned</option>`,
+    ...sorted.map(o => `<option value="${jiraEsc(o.value)}">${jiraEsc(o.label)}</option>`)
+  ];
+  sel.innerHTML = opts.join('');
+  sel.value = ji.assignee || '';
+  if (sel.value !== (ji.assignee || '')) {
+    ji.assignee = '';
+    sel.value = '';
+  }
+};
+
+const loadProjectJiraAssignees = async (ji) => {
+  if (!ji || typeof ClairJira.getProjectAssignees !== 'function') return;
+  const users = await ClairJira.getProjectAssignees(ji.projectKey);
+  if (jiraImport !== ji || !users.length) return;
+  users.forEach(u => addKnownJiraAssignee(ji, u.accountId, u.displayName));
+  renderJiraAssigneeOptions();
 };
 
 const renderJiraIssueList = () => {
@@ -658,7 +726,12 @@ const renderJiraIssueList = () => {
   if (!list || !jiraImport) return;
   const ji = jiraImport;
   const existing = existingJiraKeysFor(ji.projectId);
-  let html = ji.issues.map(i => {
+  const nameFilter = ji.assignee && ji.assignee.startsWith('name:') ? ji.assignee.slice(5).toLowerCase() : '';
+  const visible = nameFilter
+    ? ji.issues.filter(i => (i.assignee || '').trim().toLowerCase() === nameFilter)
+    : ji.issues;
+
+  let html = visible.map(i => {
     const dup = existing.has(i.key.toUpperCase());
     return `
       <label class="jira-issue${dup ? ' is-dup' : ''}">
@@ -671,7 +744,7 @@ const renderJiraIssueList = () => {
   }).join('');
   if (ji.loading) html += `<div class="jira-state">Loading tickets…</div>`;
   else if (ji.error) html += `<div class="jira-state error">${jiraEsc(ji.error)} <button type="button" class="jira-more" data-jira-imp="retry">Retry</button></div>`;
-  else if (!ji.issues.length) html = `<div class="jira-state">${ji.query ? 'No tickets match your search.' : `No tickets in ${jiraEsc(ji.projectKey)} yet.`}</div>`;
+  else if (!visible.length) html = `<div class="jira-state">${(ji.query || ji.assignee) ? 'No tickets match your search or assignee filter.' : `No tickets in ${jiraEsc(ji.projectKey)} yet.`}</div>`;
   else if (ji.nextPageToken) html += `<button type="button" class="jira-more" data-jira-imp="more">Load more tickets</button>`;
   list.innerHTML = html;
   const n = ji.selected.size;
@@ -689,11 +762,17 @@ const loadJiraIssues = async (append = false) => {
   if (!append) { ji.issues = []; ji.nextPageToken = null; }
   renderJiraIssueList();
   try {
-    const r = await ClairJira.searchIssues({ projectKey: ji.projectKey, text: ji.query, nextPageToken: append ? ji.nextPageToken : '' });
+    const serverAssignee = ji.assignee.startsWith('id:')
+      ? ji.assignee.slice(3)
+      : (ji.assignee === '__me__' || ji.assignee === '__unassigned__' ? ji.assignee : '');
+    const r = await ClairJira.searchIssues({ projectKey: ji.projectKey, text: ji.query, assignee: serverAssignee, nextPageToken: append ? ji.nextPageToken : '' });
     if (jiraImport !== ji || req !== ji.req) return; // panel closed or a newer search started
     const seen = new Set(ji.issues.map(i => i.key));
-    ji.issues = ji.issues.concat(r.issues.filter(i => !seen.has(i.key)));
+    const fresh = r.issues.filter(i => !seen.has(i.key));
+    ji.issues = ji.issues.concat(fresh);
     ji.nextPageToken = r.nextPageToken;
+    fresh.forEach(i => addKnownJiraAssignee(ji, i.assigneeAccountId, i.assignee));
+    renderJiraAssigneeOptions();
   } catch (e) {
     if (jiraImport !== ji || req !== ji.req) return;
     ji.error = jiraErrorText(e);
@@ -742,6 +821,15 @@ const wireJiraImportPanel = () => {
   });
   panel.addEventListener('change', (e) => {
     if (e.target.id === 'jiraImportProject') { openJiraImportPanel(e.target.value); return; }
+    if (e.target.id === 'jiraIssueAssignee' && jiraImport) {
+      jiraImport.assignee = e.target.value || '';
+      if (jiraImport.assignee.startsWith('name:')) {
+        renderJiraIssueList();
+      } else {
+        loadJiraIssues(false);
+      }
+      return;
+    }
     const key = e.target.dataset && e.target.dataset.jiraKey;
     if (!key || !jiraImport) return;
     const issue = jiraImport.issues.find(i => i.key === key);
@@ -845,10 +933,14 @@ const renderSettings = () => {
             <span class="st-theme-check" aria-hidden="true">${stIcon('<path d="M20 6L9 17l-5-5"/>', 'stroke-width="3"')}</span>
           </button>`).join('')}
       </div>`) +
-      stSection('Startup', '', stRow('Default startup module', 'The page Clair opens on.', `
-        <select id="defaultViewSelect" class="form-select st-select">
-          ${views.map(([v, l]) => `<option value="${v}" ${state.defaultView === v ? 'selected' : ''}>${l}</option>`).join('')}
-        </select>`));
+      stSection('Startup', '', `<div class="st-list">
+        ${stRow('Default startup module', 'The page Clair opens on.', `
+          <select id="defaultViewSelect" class="form-select st-select">
+            ${views.map(([v, l]) => `<option value="${v}" ${state.defaultView === v ? 'selected' : ''}>${l}</option>`).join('')}
+          </select>`)}
+        ${stRow('Guided product tour', 'Walk through all Clair pages with quick workflow explanations.', `
+          <button type="button" class="btn-ghost st-btn" data-action="start-tour">${stIcon('<circle cx="12" cy="12" r="10"/><polygon points="10 8 16 12 10 16 10 8"/>')}Take Product Tour</button>`)}
+      </div>`);
   } else if (section === 'modules') {
     const visible = MODULE_LIST.length - hiddenSet.size;
     body = stSection('Sidebar modules', 'Show or hide modules in the sidebar. Hidden modules keep their data. Settings can’t be hidden.', `

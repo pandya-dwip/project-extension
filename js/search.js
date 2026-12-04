@@ -130,6 +130,19 @@ const buildPaletteCommands = (q) => {
     });
   }
 
+  // 3b. Take Guided Product Tour
+  if (isCmdMode || matches('Take Product Tour', 'tour', 'onboarding', 'guide', 'walkthrough')) {
+    commands.push({
+      title: '> Take Product Tour',
+      sub: 'Interactive step-by-step walkthrough of every Clair page',
+      badge: 'Tour',
+      icon: 'help',
+      run: () => {
+        if (typeof ClairTour !== 'undefined') ClairTour.start({ skipWelcome: false });
+      }
+    });
+  }
+
   // 4. Export Backup
   if (isCmdMode || matches('Export Backup', 'backup', 'export', 'json backup', 'download')) {
     commands.push({

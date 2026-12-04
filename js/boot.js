@@ -887,6 +887,10 @@ const init = async () => {
   }
   document.documentElement.dataset.ready = '1'; // start-up finished (used by tests and devtools)
 
+  if (typeof ClairTour !== 'undefined') {
+    ClairTour.maybeStartFirstTime().catch(() => {});
+  }
+
   // Catch up with Jira if connected (e.g. PC was asleep or off, or tickets moved to RFQA):
   if (jiraAvailable() && jiraConnected()) {
     setTimeout(async () => {

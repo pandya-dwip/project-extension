@@ -332,6 +332,7 @@ const ClairAuth = (() => {
     await new Promise(r => setTimeout(r, 220));
     hideAuthScreen();
     showToast(`Signed in as ${getDisplayName()}`, 'success');
+    if (typeof ClairTour !== 'undefined') ClairTour.maybeStartFirstTime();
   };
 
   const signInWithGoogle = async () => {
@@ -430,6 +431,7 @@ const ClairAuth = (() => {
     hideAuthScreen();
     renderTopbarAccount();
     renderGuestBanner();
+    if (typeof ClairTour !== 'undefined') ClairTour.maybeStartFirstTime();
   };
 
   const signOut = async () => {

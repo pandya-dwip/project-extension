@@ -740,7 +740,7 @@ const renderRoadmapSvg = () => {
   return hlpWrapDiagram({
     id,
     title: 'Future Product Roadmap Pipeline',
-    subtitle: 'Clean, staged path from local-first v5.0.0 cloud-sync foundations to Developer + QA personas, Pro tiers, and team workspaces.',
+    subtitle: 'Clean, staged path from local-first v5.1.0 cloud-sync foundations to Developer + QA personas, Pro tiers, and team workspaces.',
     badge: 'Roadmap',
     vbW: 920,
     vbH: 188,
@@ -757,7 +757,7 @@ const renderHelpPage = () => {
     stats: [
       { label: 'Modules', value: HELP_MODULES.length },
       { label: 'Flow Diagrams', value: '5+' },
-      { label: 'Version', value: 'v5.0.0', color: '#4ade80' }
+      { label: 'Version', value: 'v5.1.0', color: '#4ade80' }
     ]
   });
 
@@ -778,6 +778,10 @@ const renderHelpPage = () => {
       </div>
       <div class="hlp-quick-tabs" role="tablist">
         ${quickTabs.map(t => `<button type="button" class="hlp-qtab ${helpState.activeSection === t.id ? 'active' : ''}" data-navtarget="${t.id}">${escapeHtml(t.label)}</button>`).join('')}
+        <button type="button" class="btn-primary hlp-tour-btn" data-action="start-tour" title="Interactive spotlight tour across every page">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:13px;height:13px;"><circle cx="12" cy="12" r="10"/><polygon points="10 8 16 12 10 16 10 8"/></svg>
+          <span>Start Guided Tour</span>
+        </button>
       </div>
     </div>`;
 
@@ -863,7 +867,7 @@ const renderHelpCanvasContent = () => {
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
           </div>
           <div class="help-dh-title-wrap">
-            <h2>Architecture &amp; Core Philosophy <span class="help-dh-tag" style="background:var(--accent-subtle); color:var(--accent);">Local-First v5.0.0</span></h2>
+            <h2>Architecture &amp; Core Philosophy <span class="help-dh-tag" style="background:var(--accent-subtle); color:var(--accent);">Local-First v5.1.0</span></h2>
             <p class="help-dh-summary">Clair runs natively in your browser using SQLite WebAssembly + IndexedDB durability, synchronizing directly with Jira Cloud with zero remote servers.</p>
           </div>
         </div>

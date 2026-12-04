@@ -4,7 +4,7 @@
 
 **A local-first project & release tracker with optional cloud sync — built as a Chrome Extension**
 
-![Version](https://img.shields.io/badge/version-5.0.0-informational?style=flat-square)
+![Version](https://img.shields.io/badge/version-5.1.0-informational?style=flat-square)
 ![Platform](https://img.shields.io/badge/platform-Chrome%20Extension-4285F4?style=flat-square&logo=googlechrome&logoColor=white)
 ![Manifest](https://img.shields.io/badge/manifest-V3-success?style=flat-square)
 ![Stack](https://img.shields.io/badge/stack-Vanilla%20JS%20%2F%20HTML%20%2F%20CSS-F7DF1E?style=flat-square)
@@ -53,6 +53,21 @@ The current app version is displayed in the sidebar footer and is always read di
 ---
 
 ## What's New
+
+### v5.1.0
+
+#### Interactive First-Time Onboarding Tour ([`js/tour.js`](js/tour.js))
+- **Automatic First-Time Product Tour** — launches automatically for first-time users once authentication finishes (`tour_completed` unset), while staying out of the way on `#authScreen` and persisting completion/skip state across SQLite (`user_preferences`), `chrome.storage.local`, and `localStorage`.
+- **Non-Overlapping Docked Guide Panel** — docks cleanly into a right-hand `326px` inspector rail (switching to a bottom sheet below `960px`) while shrinking `.main` so live Kanban boards, calendars, Gantt timelines, and checklists remain completely unobstructed.
+- **Component-Level Spotlights & Fixed Card Format** — spotlights the actual workspace component on all 13 visible modules (skipping any modules hidden via Settings) with a floating section pill and a uniform card structure (`What it does`, `Why use it`, 4 numbered `Key Features`, and a `Pro Tip`).
+- **Instant Replay Access** — restart the tour anytime from **Settings → General**, **Help & Guide**, or the **Command Palette (`Ctrl+K` → `Take Product Tour`)**.
+
+#### Jira Workflow & Release Points Enhancements ([`js/settings.js`](js/settings.js), [`lib/jira.js`](lib/jira.js), [`lib/jiracore.js`](lib/jiracore.js))
+- **Release Points Assignee Filter** — added an **Assignee** dropdown (`All assignees`, `Assigned to me`, `Unassigned`, and assignable project users via `ClairJira.getProjectAssignees`) inside the Jira ticket import modal for faster checklist selection.
+- **Reopened Ticket 2nd-RFQA Auto-Task Creation** — tickets previously marked **Reopen** in a Clair QA Ticket Closing task now automatically generate a fresh QA task whenever moved back to **Ready for QA** again (`jiraLatestReopenAt`).
+
+#### UI Fixes ([`css/style.css`](css/style.css))
+- **Modal Backdrop Topbar Fix** — adjusted `.topbar` stacking order so opening any modal dims the topbar cleanly behind the overlay instead of leaving it highlighted above dialogs.
 
 ### v5.0.0
 
@@ -954,7 +969,7 @@ DEVELOPER ─┬── PROJECT       (developer.projectIds[])
 
 ```
 project-extension/
-├── manifest.json            Chrome MV3 metadata, permissions, CSP (wasm-unsafe-eval), version (currently 5.0.0)
+├── manifest.json            Chrome MV3 metadata, permissions, CSP (wasm-unsafe-eval), version (currently 5.1.0)
 ├── index.html               Static shell: sidebar, top bar, modals, form controls
 ├── background.js            Service worker — tab lifecycle, scheduled automatic backup, scheduled Jira sync
 ├── supabase-config.example.js  Template for Supabase URL & Publishable/Anon key (copy -> supabase-config.js, gitignored)
@@ -993,6 +1008,7 @@ project-extension/
 │   ├── notes.js             Notes
 │   ├── help.js              Full-page interactive Help & System Guide with architecture diagrams
 │   ├── auth.js              Supabase Auth (Google PKCE OAuth + Email) & bidirectional cloud sync engine
+│   ├── tour.js              Interactive first-time user onboarding tour across all modules
 │   └── boot.js              Start-up (init) and global listeners
 ├── supabase/
 │   └── schema.sql           PostgreSQL schema, profile trigger, indexes, and RLS policies for Supabase
