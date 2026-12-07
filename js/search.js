@@ -9,7 +9,7 @@ const PALETTE_PAGES = [
   ['notes', 'Notes'], ['calendar', 'Calendar'], ['tests', 'Project Insights'], ['testcases', 'Test Case Management'],
   ['releases', 'Release Management'], ['releasepoints', 'Release Points'], ['jira', 'Jira'],
   ['qareport', 'Weekly QA report'], ['notifications', 'Notifications'], ['developers', 'Developers'],
-  ['activity', 'Activity'], ['settings', 'Settings']
+  ['activity', 'Activity'], ['settings', 'Settings'], ['help', 'Help & Guide'], ['about', 'About Clair']
 ];
 
 let paletteState = { q: '', sel: 0, items: [] };
@@ -202,6 +202,20 @@ const buildPaletteCommands = (q) => {
       icon: 'help',
       run: () => {
         if (typeof openHelpPage === 'function') openHelpPage('relations');
+      }
+    });
+  }
+
+  // 7. About Clair (Policies, Guidelines, Rights & Developer)
+  if (isCmdMode || matches('About Clair', 'about', 'policy', 'policies', 'privacy', 'guidelines', 'rights', 'copyright', 'license', 'developer', 'dwip')) {
+    commands.push({
+      title: '> About: Policies, Guidelines, Rights & Developer',
+      sub: 'Privacy & security policies, usage guidelines, copyright/all rights reserved, and developer info',
+      badge: 'About',
+      icon: 'help',
+      run: () => {
+        if (typeof openAboutPage === 'function') openAboutPage('all');
+        else setView('about');
       }
     });
   }

@@ -4,7 +4,7 @@
 
 **A local-first project & release tracker with optional cloud sync — built as a Chrome Extension**
 
-![Version](https://img.shields.io/badge/version-5.1.0-informational?style=flat-square)
+![Version](https://img.shields.io/badge/version-5.2.0-informational?style=flat-square)
 ![Platform](https://img.shields.io/badge/platform-Chrome%20Extension-4285F4?style=flat-square&logo=googlechrome&logoColor=white)
 ![Manifest](https://img.shields.io/badge/manifest-V3-success?style=flat-square)
 ![Stack](https://img.shields.io/badge/stack-Vanilla%20JS%20%2F%20HTML%20%2F%20CSS-F7DF1E?style=flat-square)
@@ -53,6 +53,17 @@ The current app version is displayed in the sidebar footer and is always read di
 ---
 
 ## What's New
+
+### v5.2.0
+
+#### Project Display Indexing & Reorder Modal ([`js/projects.js`](js/projects.js), [`js/modals.js`](js/modals.js), [`js/auth.js`](js/auth.js))
+- **Index Number in Project Form** — added an **Index Number** field (`#projectIndexNumber`) beside Project Name in New/Edit Project modals; projects sort ascending by `indexNumber` across both **List** and **Kanban** views and display subtle `#N` order badges on cards.
+- **Project Indexing & Order Modal** — added an **Indexing** button right beside the **List | Kanban** view toggle in the Projects toolbar, opening `#projectIndexModal` with drag-and-drop rows, **↑ / ↓** arrows, direct index inputs, collision normalization, and **Auto-number 1–N**.
+- **Immediate Supabase & SQLite Persistence** — saving project order updates `indexNumber` locally, preserves drag-to-reorder sequence in List View, sorts merged remote pulls, and immediately calls `ClairSync.pushNow()` to update `seq` and `data.indexNumber` in Supabase (zero SQL migration needed).
+
+#### About Clair Page ([`js/about.js`](js/about.js), [`css/style.css`](css/style.css))
+- **Dedicated About View (`data-view="about"`)** — accessible from the sidebar **About** button, clicking the sidebar **Version 5.2.0** pill, or `Ctrl+K` Command Palette (`About Clair`), with section filter tabs (`All Sections`, `Developer`, `Policies & Privacy`, `Guidelines`, `Copyright & Rights`).
+- **Developer Profile, Policies, Guidelines & All Rights Reserved** — showcases creator **Dwip Pandya** with 1-click email copy (`aydnapdwip@gmail.com`) and tech-stack specs, details Zero-Telemetry & Supabase/Jira security policies, lists QA & acceptable-use guidelines, and documents `Copyright © 2026 Dwip Pandya. All Rights Reserved.` alongside `vendor/` open-source credits.
 
 ### v5.1.0
 
@@ -969,7 +980,7 @@ DEVELOPER ─┬── PROJECT       (developer.projectIds[])
 
 ```
 project-extension/
-├── manifest.json            Chrome MV3 metadata, permissions, CSP (wasm-unsafe-eval), version (currently 5.1.0)
+├── manifest.json            Chrome MV3 metadata, permissions, CSP (wasm-unsafe-eval), version (currently 5.2.0)
 ├── index.html               Static shell: sidebar, top bar, modals, form controls
 ├── background.js            Service worker — tab lifecycle, scheduled automatic backup, scheduled Jira sync
 ├── supabase-config.example.js  Template for Supabase URL & Publishable/Anon key (copy -> supabase-config.js, gitignored)
@@ -1007,6 +1018,7 @@ project-extension/
 │   ├── test-cases.js        Test Case Management, Excel import
 │   ├── notes.js             Notes
 │   ├── help.js              Full-page interactive Help & System Guide with architecture diagrams
+│   ├── about.js             About Clair page: Developer profile, Privacy & Security Policies, Guidelines, and All Rights Reserved
 │   ├── auth.js              Supabase Auth (Google PKCE OAuth + Email) & bidirectional cloud sync engine
 │   ├── tour.js              Interactive first-time user onboarding tour across all modules
 │   └── boot.js              Start-up (init) and global listeners

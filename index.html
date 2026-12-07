@@ -183,12 +183,20 @@
             </svg>
             <span>Help &amp; Guide</span>
           </button>
+          <button class="nav-item" data-view="about" id="sidebarAboutNavBtn" title="About Clair, Policies, Guidelines & Developer">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="10" />
+              <line x1="12" y1="16" x2="12" y2="12" />
+              <circle cx="12" cy="8" r="0.8" fill="currentColor" stroke="none" />
+            </svg>
+            <span>About</span>
+          </button>
         </div>
 
       </nav>
 
       <div class="sidebar-footer">
-        <div class="app-version-tag" id="appVersion">Version 5.1.0</div>
+        <button type="button" class="app-version-tag app-version-btn" id="appVersion" title="About Clair, Policies &amp; Developer">Version 5.2.0</button>
       </div>
     </aside>
 
@@ -276,9 +284,15 @@
     <div class="modal-body">
       <input type="hidden" id="projectId" />
       <div class="form-section-title">Project details</div>
-      <div class="form-group">
-        <label>Project Name <span class="req">*</span></label>
-        <input type="text" id="projectName" placeholder="e.g. Invoice Module" />
+      <div class="form-row">
+        <div class="form-group" style="flex: 1;">
+          <label>Project Name <span class="req">*</span></label>
+          <input type="text" id="projectName" placeholder="e.g. Invoice Module" />
+        </div>
+        <div class="form-group" style="flex: 0 0 140px;">
+          <label for="projectIndexNumber">Index Number <span class="hint">(order)</span></label>
+          <input type="number" id="projectIndexNumber" min="1" step="1" placeholder="e.g. 1" />
+        </div>
       </div>
       <div class="form-group">
         <label>Description</label>
@@ -452,6 +466,30 @@
     <div class="modal-footer">
       <button class="btn-ghost" id="cancelProjectModal">Cancel</button>
       <button class="btn-primary" id="saveProject">Save Project</button>
+    </div>
+  </div>
+
+  <!-- Project Indexing / Reorder Modal -->
+  <div class="modal" id="projectIndexModal" role="dialog" aria-modal="true" aria-labelledby="projectIndexModalTitle">
+    <div class="modal-header">
+      <h2 class="modal-title" id="projectIndexModalTitle">Project Indexing &amp; Order</h2>
+      <button class="modal-close" id="closeProjectIndexModal" type="button" aria-label="Close">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M18 6 6 18M6 6l12 12" />
+        </svg>
+      </button>
+    </div>
+    <div class="modal-body pi-modal-body">
+      <p class="pi-help-text">Drag rows, use ↑ / ↓ arrows, or type an index number directly. Lower index numbers display first across List and Kanban views and sync to Supabase.</p>
+      <div class="pi-toolbar">
+        <span class="pi-count-pill" id="projectIndexCountLabel">0 projects</span>
+        <button type="button" class="btn-ghost sm" id="autoNumberProjectIndexBtn" title="Reset visible order cleanly to 1..N">Auto-number 1–N</button>
+      </div>
+      <div class="pi-list" id="projectIndexList"></div>
+    </div>
+    <div class="modal-footer">
+      <button type="button" class="btn-ghost" id="cancelProjectIndexModal">Cancel</button>
+      <button type="button" class="btn-primary" id="saveProjectIndexBtn">Save Indexing</button>
     </div>
   </div>
 
@@ -1616,6 +1654,7 @@
   <script src="js/test-cases.js"></script>
   <script src="js/notes.js"></script>
   <script src="js/help.js"></script>
+  <script src="js/about.js"></script>
   <script src="js/auth.js"></script>
   <script src="js/tour.js"></script>
   <script src="js/boot.js"></script>

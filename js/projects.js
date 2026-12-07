@@ -2,8 +2,29 @@
 // Part of the former app.js, loaded in order by index.html (classic scripts share one global scope).
 
 // ─── Projects ────────────────────────────────────────────
+const getProjectIndexVal = (p) => {
+  if (!p || p.indexNumber === undefined || p.indexNumber === null || p.indexNumber === '') return Infinity;
+  const n = Number(p.indexNumber);
+  return Number.isFinite(n) && n >= 0 ? n : Infinity;
+};
+
+const sortProjectsByIndex = (list, priorityId = null) => {
+  const arr = Array.isArray(list) ? list : [];
+  return arr
+    .map((p, idx) => ({ p, idx, key: getProjectIndexVal(p) }))
+    .sort((a, b) => {
+      if (a.key !== b.key) return a.key - b.key;
+      if (priorityId != null) {
+        if (String(a.p.id) === String(priorityId) && String(b.p.id) !== String(priorityId)) return -1;
+        if (String(b.p.id) === String(priorityId) && String(a.p.id) !== String(priorityId)) return 1;
+      }
+      return a.idx - b.idx;
+    })
+    .map(item => item.p);
+};
+
 const renderProjects = () => {
-  let projects = state.projects;
+  let projects = sortProjectsByIndex(state.projects);
   const q = (state.projectSearch || '').toLowerCase().trim();
 
   if (q) {
@@ -116,6 +137,10 @@ const renderProjects = () => {
           Kanban
         </button>
       </div>
+      <button type="button" class="btn-ghost st-btn tb-indexing" id="openProjectIndexModalBtn" data-action="open-project-indexing" title="Set project display order &amp; index numbers">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="10" y1="6" x2="21" y2="6"/><line x1="10" y1="12" x2="21" y2="12"/><line x1="10" y1="18" x2="21" y2="18"/><path d="M4 6h1v4"/><path d="M4 10h2"/><path d="M6 18H4c0-1 2-2 2-3s-1-1.5-2-1"/></svg>
+        Indexing
+      </button>
       <button type="button" class="btn-primary st-btn tb-new" data-action="new-project"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 5v14M5 12h14"/></svg>New Project</button>
     </div>
 
@@ -174,11 +199,12 @@ const renderKanbanCard = (p, q = '') => {
   const overdue = p.dueDate && (p.overallProjectStatus || 'YET_TO_START') !== 'COMPLETED' && new Date(p.dueDate) < today;
   const sub = [p.clientName, p.assignedTeam].filter(Boolean);
   const prio = (p.priority || '').toLowerCase();
+  const idxNum = getProjectIndexVal(p);
   return `
     <div class="kanban-card pk-card" data-id="${p.id}" draggable="true">
       <div class="pk-top">
         <div class="pk-titles">
-          <h4 class="kanban-card-title">${hl(p.name)}</h4>
+          <h4 class="kanban-card-title">${Number.isFinite(idxNum) ? `<span class="pc-index-badge" title="Display index #${idxNum}">#${idxNum}</span>` : ''}${hl(p.name)}</h4>
           ${sub.length ? `<span class="pk-sub">${sub.map(hl).join(' · ')}</span>` : ''}
         </div>
         <span class="pk-type ${isApp ? 'app' : 'web'}">${isApp ? 'App' : 'Web'}</span>
@@ -355,6 +381,7 @@ const renderProjectCard = (p, q = '') => {
   const primaryStatus = (p.statuses || []).includes('Stable') ? 'stable' :
     (p.statuses || []).includes('Testing') ? 'testing' :
       ((p.statuses || []).includes('In Progress') || (p.statuses || []).includes('Started')) ? 'in-progress' : 'planned';
+  const idxNum = getProjectIndexVal(p);
 
   return `
   <div class="project-card status-${primaryStatus}" data-id="${p.id}" draggable="true">
@@ -362,6 +389,7 @@ const renderProjectCard = (p, q = '') => {
     <!-- Col 1: Project info -->
     <div class="pc-info">
       <div class="pc-name-row">
+        ${Number.isFinite(idxNum) ? `<span class="pc-index-badge" title="Display index #${idxNum}">#${idxNum}</span>` : ''}
         <div class="project-name">${highlight(p.name, q)}</div>
         ${isApp ? `<span class="project-type-badge app">App</span>` : `<span class="project-type-badge web">Web</span>`}
       </div>

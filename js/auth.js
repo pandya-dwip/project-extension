@@ -1190,7 +1190,8 @@ const ClairSync = (() => {
     for (const entry of dedupMap.values()) {
       if (remoteById) {
         const rr = remoteById.get(entry.id);
-        if (rr && !rr.deleted_at && rr.data && hashRecord(rr.data) === entry.hash) {
+        const seqChanged = local === 'projects' && rr && Number(rr.seq) !== entry.seq;
+        if (rr && !rr.deleted_at && rr.data && hashRecord(rr.data) === entry.hash && !seqChanged) {
           continue; // Remote Supabase row already matches byte-for-byte
         }
       } else if (onlyChanged && prevHashes[entry.id] === entry.hash) {
@@ -1351,6 +1352,9 @@ const ClairSync = (() => {
 
           if (replaceWithCloud) {
             state[t.local] = remoteRows.filter(r => !r.deleted_at).map(r => r.data).filter(Boolean);
+            if (t.local === 'projects' && typeof sortProjectsByIndex === 'function') {
+              state.projects = sortProjectsByIndex(state.projects);
+            }
             localChanged = true;
             continue;
           }
@@ -1401,6 +1405,9 @@ const ClairSync = (() => {
           });
 
           state[t.local] = Array.from(mergedMap.values());
+          if (t.local === 'projects' && typeof sortProjectsByIndex === 'function') {
+            state.projects = sortProjectsByIndex(state.projects);
+          }
         }
 
         if (localChanged) {
@@ -1474,6 +1481,15 @@ const ClairSync = (() => {
     return syncAll({ mode: 'merge', notifyOnError: true });
   };
 
+  const pushNow = async () => {
+    if (!ClairAuth.isSignedIn() || !ClairAuth.isConfigured()) return false;
+    clearTimeout(pushTimer);
+    if (syncInFlight) {
+      try { await syncInFlight; } catch (e) { /* ignore */ }
+    }
+    return syncAll({ mode: 'push', manual: false, notifyOnError: true });
+  };
+
   const resetStateOnSignOut = () => {
     syncEpoch++;
     clearTimeout(pushTimer);
@@ -1495,6 +1511,7 @@ const ClairSync = (() => {
   return {
     onLogin,
     syncAll,
+    pushNow,
     trackDeletionsAndSchedulePush,
     clearLocalWorkspace,
     resetStateOnSignOut,

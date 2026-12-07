@@ -178,11 +178,20 @@ const openProjectModal = (id = null) => {
   selectedStatuses = [];
 
   if (id) {
+    const ordered = typeof sortProjectsByIndex === 'function' ? sortProjectsByIndex(state.projects) : state.projects;
     const p = state.projects.find(x => x.id === id);
     if (!p) return;
+    const posIdx = Math.max(0, ordered.findIndex(x => x.id === id));
     title.textContent = 'Edit Project';
     document.getElementById('projectId').value = p.id;
     document.getElementById('projectName').value = p.name;
+    const idxInput = document.getElementById('projectIndexNumber');
+    if (idxInput) {
+      idxInput.value = (p.indexNumber !== undefined && p.indexNumber !== null && p.indexNumber !== '' && Number.isFinite(Number(p.indexNumber)))
+        ? String(p.indexNumber)
+        : '';
+      idxInput.placeholder = `Auto (#${posIdx + 1})`;
+    }
     document.getElementById('projectDesc').value = p.description || '';
 
     const type = p.projectType || 'web';
@@ -214,6 +223,11 @@ const openProjectModal = (id = null) => {
     setProjectEnvFields({});
     document.getElementById('projectId').value = '';
     document.getElementById('projectName').value = '';
+    const idxInput = document.getElementById('projectIndexNumber');
+    if (idxInput) {
+      idxInput.value = '';
+      idxInput.placeholder = `Auto (#${(state.projects || []).length + 1})`;
+    }
     document.getElementById('projectDesc').value = '';
     document.getElementById('projectType').value = 'web';
     setProjectTypeUI('web');
@@ -268,6 +282,7 @@ const setProjectTypeUI = (type) => {
 const saveProject = async () => {
   const id = document.getElementById('projectId').value;
   const name = document.getElementById('projectName').value.trim();
+  const rawIdxVal = (document.getElementById('projectIndexNumber')?.value || '').trim();
   const desc = document.getElementById('projectDesc').value.trim();
   const projectType = document.getElementById('projectType').value;
   const clientName = document.getElementById('projectClient').value.trim();
@@ -278,6 +293,16 @@ const saveProject = async () => {
   const envData = readProjectEnvFields();
 
   if (!name) { showToast('Project name is required', 'error'); return; }
+
+  let parsedIndex = null;
+  if (rawIdxVal !== '') {
+    const n = Number(rawIdxVal);
+    if (!Number.isInteger(n) || n < 1) {
+      showToast('Index Number must be a whole number (1 or higher)', 'error');
+      return;
+    }
+    parsedIndex = n;
+  }
 
   let versionData = {};
 
@@ -307,6 +332,7 @@ const saveProject = async () => {
     ? `Android ${versionData.androidUpcomingVersion} / iOS ${versionData.iosUpcomingVersion}`
     : versionData.upcomingVersion;
 
+  let savedId = id;
   if (id) {
     const idx = state.projects.findIndex(p => p.id === id);
     if (idx === -1) return;
@@ -326,6 +352,8 @@ const saveProject = async () => {
       ...envData,
       updatedAt: now
     };
+    if (parsedIndex !== null) state.projects[idx].indexNumber = parsedIndex;
+    else delete state.projects[idx].indexNumber;
     if (projectJiraSelection) state.projects[idx].jira = { ...projectJiraSelection };
     else delete state.projects[idx].jira;
     // Clean up old fields if type changed
@@ -342,9 +370,11 @@ const saveProject = async () => {
     logActivity(`Updated project "${name}" → ${logVersion}`, 'project');
     showToast('Project updated');
   } else {
+    savedId = uid();
     state.projects.unshift({
-      id: uid(),
+      id: savedId,
       name,
+      ...(parsedIndex !== null ? { indexNumber: parsedIndex } : {}),
       description: desc,
       projectType,
       ...versionData,
@@ -363,7 +393,14 @@ const saveProject = async () => {
     showToast('Project created');
   }
 
+  if (typeof sortProjectsByIndex === 'function') {
+    state.projects = sortProjectsByIndex(state.projects, savedId);
+  }
+
   await storage.save();
+  if (typeof ClairSync !== 'undefined' && typeof ClairAuth !== 'undefined' && ClairAuth.isSignedIn() && ClairAuth.isConfigured()) {
+    ClairSync.pushNow().catch(() => {});
+  }
   closeModals();
   render();
   updateStorageInfo();
@@ -398,18 +435,302 @@ const deleteProject = async (id) => {
 };
 
 // Manual drag-to-reorder for the Projects list view — moves draggedId to sit
-// just before/after targetId in state.projects, which is the array order the
-// list view renders in (new projects otherwise always land on top via unshift).
+// just before/after targetId in state.projects and syncs sequential indexNumber values.
 const reorderProjects = async (draggedId, targetId, insertBefore) => {
-  const fromIdx = state.projects.findIndex(p => p.id === draggedId);
+  const ordered = typeof sortProjectsByIndex === 'function' ? sortProjectsByIndex(state.projects) : [...state.projects];
+  const fromIdx = ordered.findIndex(p => p.id === draggedId);
   if (fromIdx === -1) return;
-  const [moved] = state.projects.splice(fromIdx, 1);
-  let toIdx = state.projects.findIndex(p => p.id === targetId);
-  if (toIdx === -1) { state.projects.splice(fromIdx, 0, moved); return; }
+  const [moved] = ordered.splice(fromIdx, 1);
+  let toIdx = ordered.findIndex(p => p.id === targetId);
+  if (toIdx === -1) { ordered.splice(fromIdx, 0, moved); return; }
   if (!insertBefore) toIdx += 1;
-  state.projects.splice(toIdx, 0, moved);
+  ordered.splice(toIdx, 0, moved);
+  const now = new Date().toISOString();
+  ordered.forEach((p, i) => {
+    const nextIdx = i + 1;
+    if (Number(p.indexNumber) !== nextIdx) {
+      p.indexNumber = nextIdx;
+      p.updatedAt = now;
+    }
+  });
+  state.projects = ordered;
   await storage.save();
+  if (typeof ClairSync !== 'undefined' && typeof ClairAuth !== 'undefined' && ClairAuth.isSignedIn() && ClairAuth.isConfigured()) {
+    ClairSync.pushNow().catch(() => {});
+  }
   render();
+};
+
+// ─── Project Indexing Modal (bulk positioning & direct Supabase sync) ───
+let projectIndexDraft = [];
+let projectIndexEditSeq = 0;
+let projectIndexDragId = null;
+
+const getProjectVersionTag = (p) => {
+  if (!p) return '';
+  if (p.projectType === 'app') {
+    const parts = [];
+    if (p.androidUpcomingVersion) parts.push(`Android ${p.androidUpcomingVersion}`);
+    if (p.iosUpcomingVersion) parts.push(`iOS ${p.iosUpcomingVersion}`);
+    return parts.join(' · ');
+  }
+  return p.upcomingVersion || p.version || '';
+};
+
+const renderProjectIndexList = () => {
+  const listEl = document.getElementById('projectIndexList');
+  const countEl = document.getElementById('projectIndexCountLabel');
+  if (!listEl) return;
+
+  if (countEl) {
+    countEl.textContent = `${projectIndexDraft.length} project${projectIndexDraft.length === 1 ? '' : 's'}`;
+  }
+
+  if (!projectIndexDraft.length) {
+    listEl.innerHTML = `<div class="pi-empty">No projects yet. Create a project first to configure display order.</div>`;
+    return;
+  }
+
+  listEl.innerHTML = projectIndexDraft.map((item, i) => {
+    const sub = [item.clientName, item.versionLabel].filter(Boolean).join(' · ');
+    return `
+      <div class="pi-row" data-pi-id="${escapeHtml(item.id)}" draggable="true">
+        <span class="pi-drag" title="Drag to reorder" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="9" cy="6" r="1"/><circle cx="9" cy="12" r="1"/><circle cx="9" cy="18" r="1"/><circle cx="15" cy="6" r="1"/><circle cx="15" cy="12" r="1"/><circle cx="15" cy="18" r="1"/></svg>
+        </span>
+        <input type="number" class="pi-num-input" min="1" step="1" data-pi-num="${escapeHtml(item.id)}" value="${item.indexNumber}" aria-label="Index number for ${escapeHtml(item.name)}" />
+        <div class="pi-info">
+          <div class="pi-name-row">
+            <span class="pi-name">${escapeHtml(item.name)}</span>
+            <span class="project-type-badge ${item.projectType === 'app' ? 'app' : 'web'}">${item.projectType === 'app' ? 'App' : 'Web'}</span>
+          </div>
+          ${sub ? `<span class="pi-sub">${escapeHtml(sub)}</span>` : ''}
+        </div>
+        <div class="pi-move-btns">
+          <button type="button" class="pi-move-btn" data-pi-move="up" data-pi-id="${escapeHtml(item.id)}" title="Move up" aria-label="Move ${escapeHtml(item.name)} up" ${i === 0 ? 'disabled' : ''}>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="18 15 12 9 6 15"/></svg>
+          </button>
+          <button type="button" class="pi-move-btn" data-pi-move="down" data-pi-id="${escapeHtml(item.id)}" title="Move down" aria-label="Move ${escapeHtml(item.name)} down" ${i === projectIndexDraft.length - 1 ? 'disabled' : ''}>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="6 9 12 15 18 9"/></svg>
+          </button>
+        </div>
+      </div>`;
+  }).join('');
+};
+
+const syncDraftFromInputs = () => {
+  document.querySelectorAll('#projectIndexList .pi-num-input').forEach(inp => {
+    const id = inp.dataset.piNum;
+    const item = projectIndexDraft.find(x => String(x.id) === String(id));
+    if (!item) return;
+    const val = Number(String(inp.value || '').trim());
+    if (Number.isInteger(val) && val >= 1 && val !== item.indexNumber) {
+      item.indexNumber = val;
+      item.editSeq = ++projectIndexEditSeq;
+    }
+  });
+};
+
+const resolveDraftOrdering = () => {
+  syncDraftFromInputs();
+  const sorted = projectIndexDraft
+    .map((item, pos) => ({ item, pos, n: Number(item.indexNumber) }))
+    .sort((a, b) => {
+      const aNum = Number.isInteger(a.n) && a.n >= 1 ? a.n : Infinity;
+      const bNum = Number.isInteger(b.n) && b.n >= 1 ? b.n : Infinity;
+      if (aNum !== bNum) return aNum - bNum;
+      if ((a.item.editSeq || 0) !== (b.item.editSeq || 0)) return (b.item.editSeq || 0) - (a.item.editSeq || 0);
+      return a.pos - b.pos;
+    })
+    .map(x => x.item);
+
+  const nums = sorted.map(x => Number(x.indexNumber));
+  const hasInvalid = nums.some(n => !Number.isInteger(n) || n < 1);
+  const hasDuplicates = new Set(nums).size !== nums.length;
+  if (hasInvalid || hasDuplicates) {
+    sorted.forEach((item, i) => { item.indexNumber = i + 1; });
+  }
+  projectIndexDraft = sorted;
+  return projectIndexDraft;
+};
+
+const openProjectIndexModal = () => {
+  const sorted = typeof sortProjectsByIndex === 'function' ? sortProjectsByIndex(state.projects) : [...(state.projects || [])];
+  projectIndexEditSeq = 0;
+  projectIndexDraft = sorted.map((p, i) => ({
+    id: String(p.id),
+    name: p.name || 'Untitled Project',
+    projectType: p.projectType || 'web',
+    clientName: p.clientName || '',
+    versionLabel: getProjectVersionTag(p),
+    indexNumber: (p.indexNumber !== undefined && p.indexNumber !== null && p.indexNumber !== '' && Number.isFinite(Number(p.indexNumber)))
+      ? Number(p.indexNumber)
+      : i + 1,
+    editSeq: 0
+  }));
+  renderProjectIndexList();
+  showModal('projectIndexModal');
+};
+
+const saveProjectIndexOrder = async () => {
+  for (const inp of document.querySelectorAll('#projectIndexList .pi-num-input')) {
+    const raw = String(inp.value || '').trim();
+    const num = Number(raw);
+    if (!raw || !Number.isInteger(num) || num < 1) {
+      showToast('Every index number must be a whole number (1 or higher)', 'error');
+      inp.focus();
+      return;
+    }
+  }
+
+  const resolved = resolveDraftOrdering();
+  const btn = document.getElementById('saveProjectIndexBtn');
+  if (btn) {
+    btn.disabled = true;
+    btn.textContent = 'Saving…';
+  }
+
+  try {
+    const now = new Date().toISOString();
+    const byId = new Map((state.projects || []).map(p => [String(p.id), p]));
+    const nextProjects = [];
+    let changedCount = 0;
+
+    resolved.forEach((item, pos) => {
+      const p = byId.get(String(item.id));
+      if (!p) return;
+      const oldIdx = state.projects.findIndex(x => String(x.id) === String(p.id));
+      if (Number(p.indexNumber) !== item.indexNumber || oldIdx !== pos) {
+        p.indexNumber = item.indexNumber;
+        p.updatedAt = now;
+        changedCount++;
+      }
+      nextProjects.push(p);
+      byId.delete(String(item.id));
+    });
+    // Preserve any unexpected extras just in case
+    for (const extra of byId.values()) nextProjects.push(extra);
+
+    state.projects = typeof sortProjectsByIndex === 'function' ? sortProjectsByIndex(nextProjects) : nextProjects;
+    if (changedCount > 0) {
+      logActivity(`Updated display order for ${changedCount} project${changedCount === 1 ? '' : 's'}`, 'project');
+    }
+
+    await storage.save();
+
+    let syncedToCloud = false;
+    if (typeof ClairSync !== 'undefined' && typeof ClairAuth !== 'undefined' && ClairAuth.isSignedIn() && ClairAuth.isConfigured()) {
+      syncedToCloud = !!(await ClairSync.pushNow());
+    }
+
+    closeModals();
+    render();
+    updateStorageInfo();
+    showToast(syncedToCloud ? 'Project order saved & synced to Supabase!' : 'Project display order updated', 'success');
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      btn.textContent = 'Save Indexing';
+    }
+  }
+};
+
+const initProjectIndexModal = () => {
+  document.getElementById('closeProjectIndexModal')?.addEventListener('click', closeModals);
+  document.getElementById('cancelProjectIndexModal')?.addEventListener('click', closeModals);
+  document.getElementById('saveProjectIndexBtn')?.addEventListener('click', saveProjectIndexOrder);
+
+  document.getElementById('autoNumberProjectIndexBtn')?.addEventListener('click', () => {
+    resolveDraftOrdering();
+    projectIndexDraft.forEach((item, i) => {
+      item.indexNumber = i + 1;
+      item.editSeq = ++projectIndexEditSeq;
+    });
+    renderProjectIndexList();
+  });
+
+  const listEl = document.getElementById('projectIndexList');
+  if (!listEl || listEl.dataset.wired) return;
+  listEl.dataset.wired = '1';
+
+  listEl.addEventListener('click', (e) => {
+    const moveBtn = e.target.closest('[data-pi-move]');
+    if (!moveBtn) return;
+    syncDraftFromInputs();
+    const id = moveBtn.dataset.piId;
+    const dir = moveBtn.dataset.piMove === 'up' ? -1 : 1;
+    const idx = projectIndexDraft.findIndex(x => String(x.id) === String(id));
+    const target = idx + dir;
+    if (idx === -1 || target < 0 || target >= projectIndexDraft.length) return;
+    const [moved] = projectIndexDraft.splice(idx, 1);
+    projectIndexDraft.splice(target, 0, moved);
+    projectIndexDraft.forEach((item, i) => { item.indexNumber = i + 1; });
+    renderProjectIndexList();
+  });
+
+  listEl.addEventListener('input', (e) => {
+    const inp = e.target.closest('.pi-num-input');
+    if (!inp) return;
+    const id = inp.dataset.piNum;
+    const item = projectIndexDraft.find(x => String(x.id) === String(id));
+    const val = Number(String(inp.value || '').trim());
+    if (item && Number.isInteger(val) && val >= 1) {
+      item.indexNumber = val;
+      item.editSeq = ++projectIndexEditSeq;
+    }
+  });
+
+  listEl.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && e.target.closest('.pi-num-input')) {
+      e.preventDefault();
+      resolveDraftOrdering();
+      renderProjectIndexList();
+    }
+  });
+
+  listEl.addEventListener('dragstart', (e) => {
+    const row = e.target.closest('.pi-row');
+    if (!row) return;
+    projectIndexDragId = row.dataset.piId;
+    row.classList.add('dragging');
+    if (e.dataTransfer) {
+      e.dataTransfer.effectAllowed = 'move';
+      e.dataTransfer.setData('text/plain', projectIndexDragId);
+    }
+  });
+
+  listEl.addEventListener('dragend', () => {
+    projectIndexDragId = null;
+    listEl.querySelectorAll('.pi-row').forEach(r => r.classList.remove('dragging', 'drag-over-top', 'drag-over-bottom'));
+  });
+
+  listEl.addEventListener('dragover', (e) => {
+    const row = e.target.closest('.pi-row');
+    if (!row || !projectIndexDragId || row.dataset.piId === projectIndexDragId) return;
+    e.preventDefault();
+    listEl.querySelectorAll('.pi-row').forEach(r => r.classList.remove('drag-over-top', 'drag-over-bottom'));
+    const rect = row.getBoundingClientRect();
+    const before = e.clientY < rect.top + rect.height / 2;
+    row.classList.add(before ? 'drag-over-top' : 'drag-over-bottom');
+  });
+
+  listEl.addEventListener('drop', (e) => {
+    const row = e.target.closest('.pi-row');
+    if (!row || !projectIndexDragId || row.dataset.piId === projectIndexDragId) return;
+    e.preventDefault();
+    const rect = row.getBoundingClientRect();
+    const before = e.clientY < rect.top + rect.height / 2;
+    const fromIdx = projectIndexDraft.findIndex(x => String(x.id) === String(projectIndexDragId));
+    if (fromIdx === -1) return;
+    const [moved] = projectIndexDraft.splice(fromIdx, 1);
+    let toIdx = projectIndexDraft.findIndex(x => String(x.id) === String(row.dataset.piId));
+    if (toIdx === -1) { projectIndexDraft.splice(fromIdx, 0, moved); return; }
+    if (!before) toIdx += 1;
+    projectIndexDraft.splice(toIdx, 0, moved);
+    projectIndexDraft.forEach((item, i) => { item.indexNumber = i + 1; });
+    projectIndexDragId = null;
+    renderProjectIndexList();
+  });
 };
 
 const confirmClearReleaseHistory = (projectId) => {

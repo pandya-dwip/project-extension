@@ -115,6 +115,7 @@ const attachCardListeners = () => {
         }
       }
       else if (action === 'new-project') openProjectModal();
+      else if (action === 'open-project-indexing' && typeof openProjectIndexModal === 'function') openProjectIndexModal();
       else if (action === 'new-task') openTaskModal();
       else if (action === 'new-insight') openTestModal();
       else if (action === 'new-release') openReleaseModal();

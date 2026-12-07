@@ -43,7 +43,8 @@ const setView = (view) => {
     developers: 'Developer Management',
     activity: 'Activity',
     settings: 'Settings',
-    help: 'Help & System Guide'
+    help: 'Help & System Guide',
+    about: 'About Clair'
   };
 
   document.getElementById('pageTitle').textContent = titles[view] || 'Clair';
@@ -105,6 +106,7 @@ const render = () => {
     case 'activity': ct.innerHTML = renderActivity(); break;
     case 'settings': ct.innerHTML = renderSettings(); break;
     case 'help': ct.innerHTML = typeof renderHelpPage === 'function' ? renderHelpPage() : ''; if (typeof initHelpPage === 'function') initHelpPage(); break;
+    case 'about': ct.innerHTML = typeof renderAboutPage === 'function' ? renderAboutPage() : ''; if (typeof initAboutPage === 'function') initAboutPage(); break;
   }
 
   if (state.view === 'projects' && state.projectsViewMode === 'kanban') {

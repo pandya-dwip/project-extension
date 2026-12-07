@@ -5,7 +5,7 @@
 const init = async () => {
   const data = await storage.load();
   const hadLegacyTasksWithoutWorkDone = (data.tasks || []).some(t => t.workDone === undefined);
-  state.projects = data.projects;
+  state.projects = typeof sortProjectsByIndex === 'function' ? sortProjectsByIndex(data.projects) : data.projects;
   state.tasks = migrateTasks(data.tasks);
   state.tests = data.tests || [];
   state.activity = data.activity;
@@ -128,6 +128,7 @@ const init = async () => {
       }
     });
   });
+  document.getElementById('appVersion')?.addEventListener('click', () => setView('about'));
 
   // Modals
   document.getElementById('saveProject').addEventListener('click', saveProject);
@@ -258,6 +259,7 @@ const init = async () => {
 
   document.getElementById('closeProjectModal').addEventListener('click', closeModals);
   document.getElementById('cancelProjectModal').addEventListener('click', closeModals);
+  if (typeof initProjectIndexModal === 'function') initProjectIndexModal();
   document.getElementById('closeTaskModal').addEventListener('click', closeModals);
   document.getElementById('cancelTaskModal').addEventListener('click', closeModals);
   document.getElementById('closeTestModal').addEventListener('click', closeModals);

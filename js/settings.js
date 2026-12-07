@@ -7,8 +7,8 @@ const applyModuleVisibility = () => {
   const hidden = new Set(state.hiddenModules || []);
   document.querySelectorAll('.nav-item').forEach(el => {
     const view = el.dataset.view;
-    if (view === 'settings') {
-      el.style.display = ''; // Settings is ALWAYS visible
+    if (view === 'settings' || view === 'help' || view === 'about') {
+      el.style.display = ''; // Core utility pages stay visible
       return;
     }
     if (hidden.has(view)) {
