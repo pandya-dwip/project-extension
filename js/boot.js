@@ -262,6 +262,7 @@ const init = async () => {
   if (typeof initProjectIndexModal === 'function') initProjectIndexModal();
   document.getElementById('closeTaskModal').addEventListener('click', closeModals);
   document.getElementById('cancelTaskModal').addEventListener('click', closeModals);
+  if (typeof initBulkTaskModal === 'function') initBulkTaskModal();
   document.getElementById('closeTestModal').addEventListener('click', closeModals);
   document.getElementById('cancelTestModal').addEventListener('click', closeModals);
   document.getElementById('closeReleaseModal').addEventListener('click', closeModals);

@@ -4,7 +4,7 @@
 
 **A local-first project & release tracker with optional cloud sync — built as a Chrome Extension**
 
-![Version](https://img.shields.io/badge/version-5.2.0-informational?style=flat-square)
+![Version](https://img.shields.io/badge/version-5.3.0-informational?style=flat-square)
 ![Platform](https://img.shields.io/badge/platform-Chrome%20Extension-4285F4?style=flat-square&logo=googlechrome&logoColor=white)
 ![Manifest](https://img.shields.io/badge/manifest-V3-success?style=flat-square)
 ![Stack](https://img.shields.io/badge/stack-Vanilla%20JS%20%2F%20HTML%20%2F%20CSS-F7DF1E?style=flat-square)
@@ -53,6 +53,17 @@ The current app version is displayed in the sidebar footer and is always read di
 ---
 
 ## What's New
+
+### v5.3.0
+
+#### Bulk Task Creation ([`js/tasks.js`](js/tasks.js), [`js/modals.js`](js/modals.js), [`index.html`](index.html))
+- **Bulk Tasks Toolbar & Command Palette Entry** — added a **Bulk Tasks** button right beside **New Task** in the Tasks toolbar (and `> Bulk Create Tasks` in `Ctrl+K`) opening `#bulkTaskModal`.
+- **Rows Builder & Quick Paste Modes** — configure shared defaults (Status, Priority, Start Date, Due Date, Tags, searchable Project(s), and project-filtered Developer(s)) once, then either enter tasks in spreadsheet rows (with per-row overrides & `Enter` auto-append) or paste multi-line lists (stripping `-`, `*`, `•`, `[ ]`, `1.` bullets and parsing `Title | Description`).
+- **Atomic Local & Cloud Save** — validates and creates all tasks in order with automatic `completedDate` handling for `Done` items, writes to SQLite, and pushes immediately to Supabase via `ClairSync.pushNow()`.
+
+#### Release Version Selection Persistence ([`js/test-cases.js`](js/test-cases.js), [`js/release-points.js`](js/release-points.js))
+- **Normalized Version & Platform Matching** — saved release versions in **Release Management** (`loadReleaseVersionsList`) and **Release Points** (`populateReleasePtVersions`) remain checked even after a version moves from **Up** to **Prev**, changes `v` prefix casing/formatting, or belongs to a specific mobile platform (`Android` / `iOS`).
+- **Historical Version & Toggle Preservation** — versions that have moved beyond **Prev** remain visible and checked under a **Saved / Released** section, and toggling project checkboxes preserves already-checked versions instead of clearing them.
 
 ### v5.2.0
 
@@ -980,7 +991,7 @@ DEVELOPER ─┬── PROJECT       (developer.projectIds[])
 
 ```
 project-extension/
-├── manifest.json            Chrome MV3 metadata, permissions, CSP (wasm-unsafe-eval), version (currently 5.2.0)
+├── manifest.json            Chrome MV3 metadata, permissions, CSP (wasm-unsafe-eval), version (currently 5.3.0)
 ├── index.html               Static shell: sidebar, top bar, modals, form controls
 ├── background.js            Service worker — tab lifecycle, scheduled automatic backup, scheduled Jira sync
 ├── supabase-config.example.js  Template for Supabase URL & Publishable/Anon key (copy -> supabase-config.js, gitignored)

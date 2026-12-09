@@ -137,6 +137,10 @@ const renderTasks = () => {
       ` : ''}
       <span class="rpa-showing tk-showing">${filtersActive ? `${tasks.length} of ${totalTasks} tasks` : `${totalTasks} tasks`}</span>
 
+      <button type="button" class="btn-ghost st-btn tb-bulk-task" data-action="bulk-create-tasks" title="Create multiple tasks at once">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><path d="M6.5 14v6M3.5 17h6"/></svg>
+        Bulk Tasks
+      </button>
       <button type="button" class="btn-primary st-btn tb-new" data-action="new-task"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 5v14M5 12h14"/></svg>New Task</button>
     </div>
 

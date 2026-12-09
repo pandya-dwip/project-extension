@@ -2206,20 +2206,44 @@ const updateReleaseVersionDropdown = (projectId, selectedVersionValue = '') => {
     versions.map(v => `<option value="${v.val}" ${selectedVersionValue === v.val ? 'selected' : ''}>${v.label}</option>`).join('');
 };
 
+const normalizeReleaseVerToken = (raw) => {
+  const s = String(raw || '').trim();
+  const platM = s.match(/^(android|ios)\s+/i);
+  const platform = platM ? platM[1].toLowerCase() : '';
+  const core = s
+    .replace(/^(android|ios)\s+/i, '')
+    .replace(/\s*\((prev|up|previous|upcoming|released|saved)\)\s*$/i, '')
+    .replace(/^v/i, '')
+    .trim()
+    .toLowerCase();
+  return { raw: s, platform, core };
+};
+
 const getReleaseVersionOptions = (project) => {
   if (!project) return [];
   if (project.projectType === 'app') {
     const opts = [];
-    if (project.androidPreviousVersion) opts.push({ value: project.androidPreviousVersion, label: `Android ${project.androidPreviousVersion} (Prev)` });
-    if (project.androidUpcomingVersion) opts.push({ value: project.androidUpcomingVersion, label: `Android ${project.androidUpcomingVersion} (Up)` });
-    if (project.iosPreviousVersion) opts.push({ value: project.iosPreviousVersion, label: `iOS ${project.iosPreviousVersion} (Prev)` });
-    if (project.iosUpcomingVersion) opts.push({ value: project.iosUpcomingVersion, label: `iOS ${project.iosUpcomingVersion} (Up)` });
+    if (project.androidPreviousVersion) opts.push({ value: project.androidPreviousVersion, label: `Android ${project.androidPreviousVersion} (Prev)`, platform: 'android' });
+    if (project.androidUpcomingVersion) opts.push({ value: project.androidUpcomingVersion, label: `Android ${project.androidUpcomingVersion} (Up)`, platform: 'android' });
+    if (project.iosPreviousVersion) opts.push({ value: project.iosPreviousVersion, label: `iOS ${project.iosPreviousVersion} (Prev)`, platform: 'ios' });
+    if (project.iosUpcomingVersion) opts.push({ value: project.iosUpcomingVersion, label: `iOS ${project.iosUpcomingVersion} (Up)`, platform: 'ios' });
     return opts;
   }
   const opts = [];
-  if (project.previousVersion) opts.push({ value: project.previousVersion, label: `${project.previousVersion} (Prev)` });
-  if (project.upcomingVersion) opts.push({ value: project.upcomingVersion, label: `${project.upcomingVersion} (Up)` });
+  if (project.previousVersion) opts.push({ value: project.previousVersion, label: `${project.previousVersion} (Prev)`, platform: '' });
+  if (project.upcomingVersion) opts.push({ value: project.upcomingVersion, label: `${project.upcomingVersion} (Up)`, platform: '' });
   return opts;
+};
+
+const releaseOptionMatchesSelected = (opt, selectedTokens) => {
+  const oTok = normalizeReleaseVerToken(opt.value);
+  return selectedTokens.some(st => {
+    if (!st.raw) return false;
+    if (st.raw === opt.value || st.raw === opt.label) return true;
+    if (!oTok.core || st.core !== oTok.core) return false;
+    if (st.platform && opt.platform && st.platform !== opt.platform) return false;
+    return true;
+  });
 };
 
 const loadReleaseProjectsList = (selectedProjectIds = []) => {
@@ -2235,7 +2259,8 @@ const loadReleaseProjectsList = (selectedProjectIds = []) => {
   container.querySelectorAll('input[name="releaseProjectCheck"]').forEach(cb => {
     cb.onchange = () => {
       const checkedIds = Array.from(container.querySelectorAll('input[name="releaseProjectCheck"]:checked')).map(c => c.value);
-      loadReleaseVersionsList(checkedIds);
+      const currentVersions = Array.from(document.querySelectorAll('input[name="releaseVersionCheck"]:checked')).map(c => c.value);
+      loadReleaseVersionsList(checkedIds, currentVersions);
     };
   });
 };
@@ -2247,6 +2272,9 @@ const loadReleaseVersionsList = (projectIds, selectedVersions = []) => {
     container.innerHTML = emptyNote('Select project(s) first.');
     return;
   }
+  const selectedTokens = (selectedVersions || []).map(normalizeReleaseVerToken).filter(t => t.raw);
+  const matchedSaved = new Set();
+
   let html = '';
   projectIds.forEach(pid => {
     const proj = state.projects.find(p => p.id === pid);
@@ -2254,14 +2282,36 @@ const loadReleaseVersionsList = (projectIds, selectedVersions = []) => {
     const opts = getReleaseVersionOptions(proj);
     if (opts.length > 0) {
       html += `<div style="font-weight:600;font-size:11.5px;color:var(--text-secondary);width:100%;margin-top:8px;margin-bottom:4px;border-bottom:1px dashed var(--border);padding-bottom:2px;">${proj.name}</div>`;
-      html += opts.map(o => `
+      html += opts.map(o => {
+        const isChecked = releaseOptionMatchesSelected(o, selectedTokens);
+        if (isChecked) {
+          const oTok = normalizeReleaseVerToken(o.value);
+          selectedTokens.forEach((st, idx) => {
+            if (st.raw === o.value || st.raw === o.label || (oTok.core && st.core === oTok.core && (!st.platform || !o.platform || st.platform === o.platform))) {
+              matchedSaved.add(idx);
+            }
+          });
+        }
+        return `
         <label class="rp-version-checkbox-label">
-          <input type="checkbox" name="releaseVersionCheck" value="${o.value}" ${selectedVersions.includes(o.value) ? 'checked' : ''} />
-          ${o.label}
-        </label>
-      `).join('');
+          <input type="checkbox" name="releaseVersionCheck" value="${escapeHtml(o.value)}" ${isChecked ? 'checked' : ''} />
+          ${escapeHtml(o.label)}
+        </label>`;
+      }).join('');
     }
   });
+
+  // Preserve any saved/released versions that have moved beyond Prev (no longer current Prev/Up on the project)
+  const unmatched = selectedTokens.filter((_, idx) => !matchedSaved.has(idx));
+  if (unmatched.length > 0) {
+    html += `<div style="font-weight:600;font-size:11.5px;color:var(--text-secondary);width:100%;margin-top:8px;margin-bottom:4px;border-bottom:1px dashed var(--border);padding-bottom:2px;">Saved / Released</div>`;
+    html += unmatched.map(st => `
+      <label class="rp-version-checkbox-label">
+        <input type="checkbox" name="releaseVersionCheck" value="${escapeHtml(st.raw)}" checked />
+        ${escapeHtml(st.raw)} (Released)
+      </label>`).join('');
+  }
+
   container.innerHTML = html || emptyNote('No versions configured for the selected project(s).');
 };
 

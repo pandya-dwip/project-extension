@@ -623,6 +623,19 @@ const toggleReleasePtChecklistItem = async (rpId, itemId) => {
 // ─── Release Points Modal ─────────────────────────────────
 let rpChecklistItems = []; // local checklist buffer
 
+const rpVerParse = (raw) => {
+  const s = String(raw || '').trim();
+  const platM = s.match(/^(android|ios)\s+/i);
+  const platform = platM ? platM[1].toLowerCase() : '';
+  const core = s
+    .replace(/^(android|ios)\s+/i, '')
+    .replace(/\s*\((prev|up|previous|upcoming|released|saved)\)\s*$/i, '')
+    .replace(/^v/i, '')
+    .trim()
+    .toLowerCase();
+  return { raw: s, platform, core };
+};
+
 const populateReleasePtVersions = (projectIdOrIds, selectedVersions = []) => {
   const container = document.getElementById('releasePtVersions');
   if (!container) return;
@@ -631,6 +644,8 @@ const populateReleasePtVersions = (projectIdOrIds, selectedVersions = []) => {
     container.innerHTML = emptyNote('Select project(s) first.');
     return;
   }
+  const savedTokens = (selectedVersions || []).map(rpVerParse).filter(t => t.raw);
+  const matchedIdx = new Set();
   let html = '';
   pids.forEach(pid => {
     const proj = state.projects.find(p => p.id === pid);
@@ -638,14 +653,32 @@ const populateReleasePtVersions = (projectIdOrIds, selectedVersions = []) => {
     const versions = getProjectVersions(proj);
     if (versions.length > 0) {
       html += `<div style="font-weight:600; font-size:11.5px; color:var(--text-secondary); width:100%; margin-top:8px; margin-bottom:4px; border-bottom: 1px dashed var(--border); padding-bottom: 2px;">${proj.name}</div>`;
-      html += versions.map(v => `
+      html += versions.map(v => {
+        const vTok = rpVerParse(v);
+        let checked = false;
+        savedTokens.forEach((st, idx) => {
+          if (st.raw === v || (vTok.core && st.core === vTok.core && (!st.platform || !vTok.platform || st.platform === vTok.platform))) {
+            checked = true;
+            matchedIdx.add(idx);
+          }
+        });
+        return `
         <label class="rp-version-checkbox-label">
-          <input type="checkbox" name="rpVersionCheck" value="${v}" ${selectedVersions.includes(v) ? 'checked' : ''} />
-          ${v}
-        </label>
-      `).join('');
+          <input type="checkbox" name="rpVersionCheck" value="${escapeHtml(v)}" ${checked ? 'checked' : ''} />
+          ${escapeHtml(v)}
+        </label>`;
+      }).join('');
     }
   });
+  const unmatched = savedTokens.filter((_, idx) => !matchedIdx.has(idx));
+  if (unmatched.length > 0) {
+    html += `<div style="font-weight:600; font-size:11.5px; color:var(--text-secondary); width:100%; margin-top:8px; margin-bottom:4px; border-bottom: 1px dashed var(--border); padding-bottom: 2px;">Saved / Released</div>`;
+    html += unmatched.map(st => `
+      <label class="rp-version-checkbox-label">
+        <input type="checkbox" name="rpVersionCheck" value="${escapeHtml(st.raw)}" checked />
+        ${escapeHtml(st.raw)}
+      </label>`).join('');
+  }
   if (!html) {
     container.innerHTML = emptyNote('No versions configured for the selected project(s).');
   } else {
@@ -790,7 +823,8 @@ const loadReleasePtProjectsList = (selectedProjectIds = []) => {
     cb.onchange = () => {
       syncChecklistItemsFromDOM();
       const checkedIds = Array.from(container.querySelectorAll('input[name="rpProjectCheck"]:checked')).map(c => c.value);
-      populateReleasePtVersions(checkedIds);
+      const currentVersions = Array.from(document.querySelectorAll('input[name="rpVersionCheck"]:checked')).map(c => c.value);
+      populateReleasePtVersions(checkedIds, currentVersions);
       populateReleasePtReleases(checkedIds);
       populateReleasePtDevs(checkedIds);
       renderChecklistEditor();

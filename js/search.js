@@ -92,6 +92,19 @@ const buildPaletteCommands = (q) => {
     });
   }
 
+  // 1b. Bulk Create Tasks
+  if (isCmdMode || matches('Bulk Create Tasks', 'bulk', 'bulk task', 'bulk tasks', 'multiple tasks')) {
+    commands.push({
+      title: '> Bulk Create Tasks',
+      sub: 'Add multiple tasks at once via rows builder or pasted checklist',
+      badge: 'Create',
+      icon: 'plus',
+      run: () => {
+        if (typeof openBulkTaskModal === 'function') openBulkTaskModal();
+      }
+    });
+  }
+
   // 2. Sync Jira Now
   if (isCmdMode || matches('Sync Jira Now', 'jira', 'sync', 'jira sync', 'refresh jira')) {
     commands.push({

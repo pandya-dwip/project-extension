@@ -196,7 +196,7 @@
       </nav>
 
       <div class="sidebar-footer">
-        <button type="button" class="app-version-tag app-version-btn" id="appVersion" title="About Clair, Policies &amp; Developer">Version 5.2.0</button>
+        <button type="button" class="app-version-tag app-version-btn" id="appVersion" title="About Clair, Policies &amp; Developer">Version 5.3.0</button>
       </div>
     </aside>
 
@@ -580,6 +580,106 @@
     <div class="modal-footer">
       <button class="btn-ghost" id="cancelTaskModal">Cancel</button>
       <button class="btn-primary" id="saveTask">Save Task</button>
+    </div>
+  </div>
+
+  <!-- Bulk Task Creation Modal -->
+  <div class="modal modal-lg" id="bulkTaskModal" role="dialog" aria-modal="true" aria-labelledby="bulkTaskModalTitle">
+    <div class="modal-header">
+      <h2 class="modal-title" id="bulkTaskModalTitle">Bulk Create Tasks</h2>
+      <button class="modal-close" id="closeBulkTaskModal" type="button" aria-label="Close">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M18 6 6 18M6 6l12 12" />
+        </svg>
+      </button>
+    </div>
+    <div class="modal-body bt-modal-body">
+      <div class="bt-defaults-box">
+        <div class="bt-defaults-head">
+          <span class="form-section-title" style="margin:0;">Shared Defaults <span class="hint">(applied to every task created)</span></span>
+          <button type="button" class="btn-ghost sm" id="bulkTaskApplyDefaultsBtn" title="Overwrite Status, Priority &amp; Due Date on all current rows">Apply to all rows</button>
+        </div>
+        <div class="bt-defaults-grid">
+          <div class="form-group">
+            <label for="bulkTaskStatus">Status</label>
+            <select id="bulkTaskStatus">
+              <option value="To-Do">To-Do</option>
+              <option value="In Progress">In Progress</option>
+              <option value="On Hold">On Hold</option>
+              <option value="Done">Done</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label for="bulkTaskPriority">Priority</label>
+            <select id="bulkTaskPriority">
+              <option value="Medium">Medium</option>
+              <option value="Urgent">Urgent</option>
+              <option value="High">High</option>
+              <option value="Low">Low</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label for="bulkTaskStartDate">Start Date</label>
+            <input type="date" id="bulkTaskStartDate" />
+          </div>
+          <div class="form-group">
+            <label for="bulkTaskEndDate">Due Date</label>
+            <input type="date" id="bulkTaskEndDate" />
+          </div>
+          <div class="form-group bt-tags-col">
+            <label for="bulkTaskTags">Tags</label>
+            <input type="text" id="bulkTaskTags" placeholder="Feature, QA, Sprint…" />
+          </div>
+        </div>
+
+        <div class="bt-assign-grid">
+          <div class="form-group">
+            <label>Project(s) <span class="hint">(optional)</span></label>
+            <input type="text" id="bulkTaskProjectSearch" class="bt-search-input" placeholder="Search projects…" />
+            <div class="dev-project-checklist bt-checklist" id="bulkTaskProjectChecklist"></div>
+          </div>
+          <div class="form-group">
+            <label>Developer(s) <span class="hint">(optional)</span></label>
+            <input type="text" id="bulkTaskDevSearch" class="bt-search-input" placeholder="Search developers…" />
+            <div class="dev-project-checklist bt-checklist" id="bulkTaskDevChecklist"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="bt-mode-bar">
+        <div class="bt-mode-tabs" id="bulkTaskModeTabs" role="tablist">
+          <button type="button" class="hlp-qtab active" data-bt-mode="rows" role="tab" aria-selected="true">Rows Builder</button>
+          <button type="button" class="hlp-qtab" data-bt-mode="paste" role="tab" aria-selected="false">Quick Paste List</button>
+        </div>
+        <div class="bt-row-actions" id="bulkTaskRowActions">
+          <button type="button" class="btn-ghost sm" id="bulkTaskAddRowBtn">+ Add Row</button>
+          <button type="button" class="btn-ghost sm" id="bulkTaskAddFiveBtn">+ 5 Rows</button>
+        </div>
+      </div>
+
+      <div id="bulkTaskRowsPanel">
+        <div class="bt-rows-list" id="bulkTaskRowsList"></div>
+      </div>
+
+      <div id="bulkTaskPastePanel" style="display:none;">
+        <div class="bt-paste-box">
+          <div class="bt-paste-head">
+            <span>Enter one task per line. Optional description after <code>|</code> (e.g. <code>Fix login alignment | Check mobile viewport</code>).</span>
+            <span class="bt-paste-count" id="bulkTaskPasteCount">0 tasks detected</span>
+          </div>
+          <textarea id="bulkTaskPasteInput" rows="7" placeholder="- Verify GST validation on invoice&#10;- Update release notes for v5.2.0 | Include Jira keys&#10;- Regression test Safari layout"></textarea>
+          <div class="bt-paste-foot">
+            <button type="button" class="btn-ghost sm" id="bulkTaskParseToRowsBtn">Load into Rows Builder →</button>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="modal-footer bt-modal-foot">
+      <span class="bt-summary-pill" id="bulkTaskSummaryCount">0 tasks ready</span>
+      <div style="display:flex; gap:8px; margin-left:auto;">
+        <button type="button" class="btn-ghost" id="cancelBulkTaskModal">Cancel</button>
+        <button type="button" class="btn-primary" id="saveBulkTasksBtn">Create Tasks</button>
+      </div>
     </div>
   </div>
 

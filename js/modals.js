@@ -928,6 +928,358 @@ const saveTask = async () => {
   updateStorageInfo();
 };
 
+// ─── Bulk Task Creation Modal ─────────────────────────────
+let bulkTaskRows = [];
+let bulkTaskMode = 'rows'; // 'rows' | 'paste'
+
+const parseBulkTaskLines = (raw) => {
+  return String(raw || '')
+    .split(/\r?\n/)
+    .map(line => line.trim())
+    .filter(Boolean)
+    .map(line => {
+      const clean = line.replace(/^(?:[-*•]+|\d+[.)]|\[\s?[xX]?\s?\])\s*/, '').trim();
+      const pipeIdx = clean.indexOf('|');
+      if (pipeIdx !== -1) {
+        return {
+          title: clean.slice(0, pipeIdx).trim(),
+          description: clean.slice(pipeIdx + 1).trim()
+        };
+      }
+      return { title: clean, description: '' };
+    })
+    .filter(item => item.title.length > 0);
+};
+
+const getBulkTaskDefaults = () => ({
+  status: document.getElementById('bulkTaskStatus')?.value || 'To-Do',
+  priority: document.getElementById('bulkTaskPriority')?.value || 'Medium',
+  startDate: document.getElementById('bulkTaskStartDate')?.value || '',
+  endDate: document.getElementById('bulkTaskEndDate')?.value || '',
+  tags: (document.getElementById('bulkTaskTags')?.value || '').split(',').map(s => s.trim()).filter(Boolean)
+});
+
+const syncBulkTaskRowsFromDOM = () => {
+  document.querySelectorAll('#bulkTaskRowsList .bt-row').forEach(rowEl => {
+    const idx = Number(rowEl.dataset.btIdx);
+    if (Number.isNaN(idx) || !bulkTaskRows[idx]) return;
+    bulkTaskRows[idx].title = rowEl.querySelector('.bt-title-input')?.value || '';
+    bulkTaskRows[idx].status = rowEl.querySelector('.bt-status-select')?.value || 'To-Do';
+    bulkTaskRows[idx].priority = rowEl.querySelector('.bt-prio-select')?.value || 'Medium';
+    bulkTaskRows[idx].endDate = rowEl.querySelector('.bt-due-input')?.value || '';
+    bulkTaskRows[idx].description = rowEl.querySelector('.bt-desc-input')?.value || '';
+  });
+};
+
+const updateBulkTaskSummary = () => {
+  const sumEl = document.getElementById('bulkTaskSummaryCount');
+  const pasteEl = document.getElementById('bulkTaskPasteInput');
+  const pasteCountEl = document.getElementById('bulkTaskPasteCount');
+  const parsedPaste = pasteEl ? parseBulkTaskLines(pasteEl.value) : [];
+  if (pasteCountEl) {
+    pasteCountEl.textContent = `${parsedPaste.length} task${parsedPaste.length === 1 ? '' : 's'} detected`;
+  }
+  if (!sumEl) return;
+  let validCount = 0;
+  if (bulkTaskMode === 'paste') {
+    validCount = parsedPaste.length;
+  } else {
+    const domInputs = document.querySelectorAll('#bulkTaskRowsList .bt-title-input');
+    if (domInputs.length) {
+      domInputs.forEach(inp => { if (String(inp.value || '').trim()) validCount++; });
+    } else {
+      validCount = bulkTaskRows.filter(r => String(r.title || '').trim()).length;
+    }
+  }
+  sumEl.textContent = `${validCount} task${validCount === 1 ? '' : 's'} ready`;
+};
+
+const makeBulkTaskRow = (overrides = {}) => {
+  const defs = getBulkTaskDefaults();
+  return {
+    title: overrides.title || '',
+    description: overrides.description || '',
+    status: overrides.status || defs.status,
+    priority: overrides.priority || defs.priority,
+    endDate: overrides.endDate !== undefined ? overrides.endDate : defs.endDate
+  };
+};
+
+const renderBulkTaskRows = () => {
+  const listEl = document.getElementById('bulkTaskRowsList');
+  if (!listEl) return;
+  const statuses = ['To-Do', 'In Progress', 'Done', 'On Hold'];
+  const priorities = ['Medium', 'Urgent', 'High', 'Low'];
+
+  listEl.innerHTML = bulkTaskRows.map((row, idx) => `
+    <div class="bt-row" data-bt-idx="${idx}">
+      <span class="bt-row-num" aria-hidden="true">${idx + 1}</span>
+      <div class="bt-row-fields">
+        <div class="bt-row-top">
+          <input type="text" class="bt-title-input" value="${escapeHtml(row.title)}" placeholder="Task title (required)…" />
+          <select class="bt-status-select" aria-label="Status">
+            ${statuses.map(s => `<option value="${s}" ${row.status === s ? 'selected' : ''}>${s}</option>`).join('')}
+          </select>
+          <select class="bt-prio-select" aria-label="Priority">
+            ${priorities.map(p => `<option value="${p}" ${row.priority === p ? 'selected' : ''}>${p}</option>`).join('')}
+          </select>
+          <input type="date" class="bt-due-input" value="${escapeHtml(row.endDate || '')}" title="Due date" aria-label="Due date" />
+        </div>
+        <input type="text" class="bt-desc-input" value="${escapeHtml(row.description)}" placeholder="Optional description / notes…" />
+      </div>
+      <button type="button" class="bt-remove-btn" data-bt-remove="${idx}" title="Remove row" aria-label="Remove row" ${bulkTaskRows.length <= 1 ? 'disabled' : ''}>✕</button>
+    </div>
+  `).join('');
+  updateBulkTaskSummary();
+};
+
+const setBulkTaskMode = (mode) => {
+  bulkTaskMode = mode === 'paste' ? 'paste' : 'rows';
+  document.querySelectorAll('#bulkTaskModeTabs [data-bt-mode]').forEach(btn => {
+    const active = btn.dataset.btMode === bulkTaskMode;
+    btn.classList.toggle('active', active);
+    btn.setAttribute('aria-selected', String(active));
+  });
+  const rowsPanel = document.getElementById('bulkTaskRowsPanel');
+  const pastePanel = document.getElementById('bulkTaskPastePanel');
+  const rowActions = document.getElementById('bulkTaskRowActions');
+  if (rowsPanel) rowsPanel.style.display = bulkTaskMode === 'rows' ? '' : 'none';
+  if (pastePanel) pastePanel.style.display = bulkTaskMode === 'paste' ? '' : 'none';
+  if (rowActions) rowActions.style.display = bulkTaskMode === 'rows' ? '' : 'none';
+  updateBulkTaskSummary();
+};
+
+const loadBulkTaskProjectChecklist = (selectedIds = []) => {
+  const container = document.getElementById('bulkTaskProjectChecklist');
+  if (!container) return;
+  const projects = typeof sortProjectsByIndex === 'function' ? sortProjectsByIndex(state.projects) : (state.projects || []);
+  container.innerHTML = projects.map(p => `
+    <label class="dev-project-label">
+      <input type="checkbox" name="bulkTaskProjectCheck" value="${p.id}" ${selectedIds.includes(p.id) ? 'checked' : ''} />
+      <span>${escapeHtml(p.name)}</span>
+    </label>
+  `).join('') || emptyNote('No projects added yet.');
+};
+
+const loadBulkTaskDevChecklist = (selectedDevIds = []) => {
+  const container = document.getElementById('bulkTaskDevChecklist');
+  if (!container) return;
+  const checkedProjects = Array.from(document.querySelectorAll('input[name="bulkTaskProjectCheck"]:checked')).map(cb => cb.value);
+  let devs = state.developers || [];
+  if (checkedProjects.length > 0) {
+    devs = devs.filter(d => selectedDevIds.includes(d.id) || (d.projectIds || []).some(pid => checkedProjects.includes(pid)));
+  }
+  container.innerHTML = devs.map(d => `
+    <label class="dev-project-label">
+      <input type="checkbox" name="bulkTaskDevCheck" value="${d.id}" ${selectedDevIds.includes(d.id) ? 'checked' : ''} />
+      <span>${escapeHtml(d.name)}</span>
+    </label>
+  `).join('') || emptyNote('No developers linked to selected project(s).');
+};
+
+const openBulkTaskModal = (defaultDate = null) => {
+  const todayIso = new Date().toISOString().split('T')[0];
+  const stEl = document.getElementById('bulkTaskStatus');
+  const prEl = document.getElementById('bulkTaskPriority');
+  const sdEl = document.getElementById('bulkTaskStartDate');
+  const edEl = document.getElementById('bulkTaskEndDate');
+  const tgEl = document.getElementById('bulkTaskTags');
+  const psEl = document.getElementById('bulkTaskProjectSearch');
+  const dsEl = document.getElementById('bulkTaskDevSearch');
+  const pasteEl = document.getElementById('bulkTaskPasteInput');
+
+  if (stEl) stEl.value = 'To-Do';
+  if (prEl) prEl.value = 'Medium';
+  if (sdEl) sdEl.value = defaultDate || todayIso;
+  if (edEl) edEl.value = defaultDate || '';
+  if (tgEl) tgEl.value = '';
+  if (psEl) psEl.value = '';
+  if (dsEl) dsEl.value = '';
+  if (pasteEl) pasteEl.value = '';
+
+  const preselectProj = (state.filters && state.filters.taskProject) ? [state.filters.taskProject] : [];
+  loadBulkTaskProjectChecklist(preselectProj);
+  loadBulkTaskDevChecklist([]);
+
+  bulkTaskRows = [makeBulkTaskRow(), makeBulkTaskRow(), makeBulkTaskRow()];
+  setBulkTaskMode('rows');
+  renderBulkTaskRows();
+  showModal('bulkTaskModal');
+  setTimeout(() => document.querySelector('#bulkTaskRowsList .bt-title-input')?.focus(), 40);
+};
+
+const saveBulkTasks = async () => {
+  const defs = getBulkTaskDefaults();
+  const projectIds = Array.from(document.querySelectorAll('input[name="bulkTaskProjectCheck"]:checked')).map(cb => cb.value);
+  const developerIds = Array.from(document.querySelectorAll('input[name="bulkTaskDevCheck"]:checked')).map(cb => cb.value);
+
+  let entries = [];
+  if (bulkTaskMode === 'paste') {
+    const pasted = parseBulkTaskLines(document.getElementById('bulkTaskPasteInput')?.value || '');
+    entries = pasted.map(p => ({
+      title: p.title,
+      description: p.description,
+      status: defs.status,
+      priority: defs.priority,
+      endDate: defs.endDate
+    }));
+  } else {
+    syncBulkTaskRowsFromDOM();
+    entries = bulkTaskRows
+      .map(r => ({
+        title: String(r.title || '').trim(),
+        description: String(r.description || '').trim(),
+        status: r.status || defs.status,
+        priority: r.priority || defs.priority,
+        endDate: r.endDate || ''
+      }))
+      .filter(r => r.title.length > 0);
+  }
+
+  if (!entries.length) {
+    showToast('Enter at least one task title', 'error');
+    return;
+  }
+
+  const now = new Date().toISOString();
+  const created = entries.map(e => ({
+    id: uid(),
+    title: e.title,
+    description: e.description,
+    workDone: '',
+    tags: [...defs.tags],
+    startDate: defs.startDate,
+    endDate: e.endDate,
+    status: e.status,
+    priority: e.priority,
+    projectIds: [...projectIds],
+    developerIds: [...developerIds],
+    completedDate: e.status === 'Done' ? now : null,
+    createdAt: now,
+    updatedAt: now
+  }));
+
+  for (let i = created.length - 1; i >= 0; i--) {
+    state.tasks.unshift(created[i]);
+  }
+
+  logActivity(`Bulk created ${created.length} task${created.length === 1 ? '' : 's'}`, 'task');
+  await storage.save();
+  if (typeof ClairSync !== 'undefined' && typeof ClairAuth !== 'undefined' && ClairAuth.isSignedIn() && ClairAuth.isConfigured()) {
+    ClairSync.pushNow().catch(() => {});
+  }
+
+  closeModals();
+  render();
+  updateStorageInfo();
+  showToast(`Created ${created.length} task${created.length === 1 ? '' : 's'}!`, 'success');
+};
+
+const initBulkTaskModal = () => {
+  document.getElementById('closeBulkTaskModal')?.addEventListener('click', closeModals);
+  document.getElementById('cancelBulkTaskModal')?.addEventListener('click', closeModals);
+  document.getElementById('saveBulkTasksBtn')?.addEventListener('click', saveBulkTasks);
+
+  document.getElementById('bulkTaskProjectSearch')?.addEventListener('input', (e) => {
+    filterChecklist('bulkTaskProjectChecklist', e.target.value);
+  });
+  document.getElementById('bulkTaskDevSearch')?.addEventListener('input', (e) => {
+    filterChecklist('bulkTaskDevChecklist', e.target.value);
+  });
+
+  document.getElementById('bulkTaskProjectChecklist')?.addEventListener('change', (e) => {
+    if (e.target.name === 'bulkTaskProjectCheck') {
+      const checkedDevs = Array.from(document.querySelectorAll('input[name="bulkTaskDevCheck"]:checked')).map(cb => cb.value);
+      loadBulkTaskDevChecklist(checkedDevs);
+      const devQ = document.getElementById('bulkTaskDevSearch')?.value || '';
+      filterChecklist('bulkTaskDevChecklist', devQ);
+    }
+  });
+
+  document.getElementById('bulkTaskModeTabs')?.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-bt-mode]');
+    if (!btn) return;
+    if (bulkTaskMode === 'rows') syncBulkTaskRowsFromDOM();
+    setBulkTaskMode(btn.dataset.btMode);
+  });
+
+  document.getElementById('bulkTaskApplyDefaultsBtn')?.addEventListener('click', () => {
+    syncBulkTaskRowsFromDOM();
+    const defs = getBulkTaskDefaults();
+    bulkTaskRows.forEach(r => {
+      r.status = defs.status;
+      r.priority = defs.priority;
+      r.endDate = defs.endDate;
+    });
+    renderBulkTaskRows();
+    showToast('Defaults applied to all rows');
+  });
+
+  document.getElementById('bulkTaskAddRowBtn')?.addEventListener('click', () => {
+    syncBulkTaskRowsFromDOM();
+    bulkTaskRows.push(makeBulkTaskRow());
+    renderBulkTaskRows();
+    const inputs = document.querySelectorAll('#bulkTaskRowsList .bt-title-input');
+    if (inputs.length) inputs[inputs.length - 1].focus();
+  });
+
+  document.getElementById('bulkTaskAddFiveBtn')?.addEventListener('click', () => {
+    syncBulkTaskRowsFromDOM();
+    for (let i = 0; i < 5; i++) bulkTaskRows.push(makeBulkTaskRow());
+    renderBulkTaskRows();
+  });
+
+  document.getElementById('bulkTaskParseToRowsBtn')?.addEventListener('click', () => {
+    const parsed = parseBulkTaskLines(document.getElementById('bulkTaskPasteInput')?.value || '');
+    if (!parsed.length) {
+      showToast('Paste at least one task line first', 'error');
+      return;
+    }
+    bulkTaskRows = parsed.map(p => makeBulkTaskRow({ title: p.title, description: p.description }));
+    setBulkTaskMode('rows');
+    renderBulkTaskRows();
+    showToast(`Loaded ${parsed.length} task${parsed.length === 1 ? '' : 's'} into Rows Builder`);
+  });
+
+  document.getElementById('bulkTaskPasteInput')?.addEventListener('input', updateBulkTaskSummary);
+
+  const listEl = document.getElementById('bulkTaskRowsList');
+  if (listEl && !listEl.dataset.wired) {
+    listEl.dataset.wired = '1';
+    listEl.addEventListener('input', (e) => {
+      if (e.target.closest('.bt-title-input')) updateBulkTaskSummary();
+    });
+    listEl.addEventListener('keydown', (e) => {
+      const titleInp = e.target.closest('.bt-title-input');
+      if (titleInp && e.key === 'Enter') {
+        e.preventDefault();
+        const rowEl = titleInp.closest('.bt-row');
+        const idx = Number(rowEl?.dataset.btIdx);
+        if (idx === bulkTaskRows.length - 1) {
+          syncBulkTaskRowsFromDOM();
+          bulkTaskRows.push(makeBulkTaskRow());
+          renderBulkTaskRows();
+          const inputs = document.querySelectorAll('#bulkTaskRowsList .bt-title-input');
+          if (inputs.length) inputs[inputs.length - 1].focus();
+        } else {
+          const inputs = Array.from(document.querySelectorAll('#bulkTaskRowsList .bt-title-input'));
+          if (inputs[idx + 1]) inputs[idx + 1].focus();
+        }
+      }
+    });
+    listEl.addEventListener('click', (e) => {
+      const rmBtn = e.target.closest('[data-bt-remove]');
+      if (!rmBtn || bulkTaskRows.length <= 1) return;
+      syncBulkTaskRowsFromDOM();
+      const idx = Number(rmBtn.dataset.btRemove);
+      if (!Number.isNaN(idx)) {
+        bulkTaskRows.splice(idx, 1);
+        renderBulkTaskRows();
+      }
+    });
+  }
+};
+
 const confirmDeleteTask = (id) => {
   const t = state.tasks.find(x => x.id === id);
   if (!t) return;
