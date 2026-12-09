@@ -932,6 +932,46 @@ const saveTask = async () => {
 let bulkTaskRows = [];
 let bulkTaskMode = 'rows'; // 'rows' | 'paste'
 
+const normalizeBulkStatus = (raw) => {
+  const v = String(raw || '').trim().toLowerCase().replace(/[\s_-]+/g, ' ');
+  if (v === 'to do' || v === 'todo') return 'To-Do';
+  if (v === 'in progress' || v === 'inprogress') return 'In Progress';
+  if (v === 'on hold' || v === 'onhold') return 'On Hold';
+  if (v === 'done' || v === 'completed' || v === 'complete') return 'Done';
+  return '';
+};
+
+const normalizeBulkPriority = (raw) => {
+  const v = String(raw || '').trim().toLowerCase();
+  if (v === 'urgent' || v === 'critical') return 'Urgent';
+  if (v === 'high') return 'High';
+  if (v === 'medium' || v === 'med' || v === 'normal') return 'Medium';
+  if (v === 'low') return 'Low';
+  return '';
+};
+
+const normalizeBulkDate = (raw) => {
+  const s = String(raw || '').trim();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+  const dmy = s.match(/^(\d{2})[-/](\d{2})[-/](\d{4})$/);
+  if (dmy) return `${dmy[3]}-${dmy[2]}-${dmy[1]}`;
+  return '';
+};
+
+const buildBulkPasteTemplate = () => {
+  const addDays = (days) => {
+    const d = new Date();
+    d.setDate(d.getDate() + days);
+    return d.toISOString().split('T')[0];
+  };
+  return [
+    'Title | Description | Status | Priority | Due Date',
+    `Verify GST validation on invoice | Check edge cases & rounding | In Progress | High | ${addDays(2)}`,
+    `Update release notes for v5.3.0 | Include Jira keys & summary | To-Do | Medium | ${addDays(5)}`,
+    `Regression test Safari layout | Verify responsive modals | Done | Low | ${addDays(0)}`
+  ].join('\n');
+};
+
 const parseBulkTaskLines = (raw) => {
   return String(raw || '')
     .split(/\r?\n/)
@@ -939,16 +979,18 @@ const parseBulkTaskLines = (raw) => {
     .filter(Boolean)
     .map(line => {
       const clean = line.replace(/^(?:[-*•]+|\d+[.)]|\[\s?[xX]?\s?\])\s*/, '').trim();
-      const pipeIdx = clean.indexOf('|');
-      if (pipeIdx !== -1) {
-        return {
-          title: clean.slice(0, pipeIdx).trim(),
-          description: clean.slice(pipeIdx + 1).trim()
-        };
-      }
-      return { title: clean, description: '' };
+      const parts = clean.split('|').map(s => s.trim());
+      const title = parts[0] || '';
+      const description = parts[1] || '';
+      const status = normalizeBulkStatus(parts[2] || '');
+      const priority = normalizeBulkPriority(parts[3] || '');
+      const endDate = normalizeBulkDate(parts[4] || '');
+      // Skip optional pasted header line like "Title | Description | Status | Priority | Due Date"
+      const isHeader = title.toLowerCase() === 'title' && /desc/i.test(description) && (!parts[2] || /status/i.test(parts[2]));
+      if (isHeader) return null;
+      return { title, description, status, priority, endDate };
     })
-    .filter(item => item.title.length > 0);
+    .filter(item => item && item.title.length > 0);
 };
 
 const getBulkTaskDefaults = () => ({
@@ -1119,9 +1161,9 @@ const saveBulkTasks = async () => {
     entries = pasted.map(p => ({
       title: p.title,
       description: p.description,
-      status: defs.status,
-      priority: defs.priority,
-      endDate: defs.endDate
+      status: p.status || defs.status,
+      priority: p.priority || defs.priority,
+      endDate: p.endDate || defs.endDate
     }));
   } else {
     syncBulkTaskRowsFromDOM();
@@ -1229,13 +1271,28 @@ const initBulkTaskModal = () => {
     renderBulkTaskRows();
   });
 
+  document.getElementById('bulkTaskInsertTemplateBtn')?.addEventListener('click', () => {
+    const ta = document.getElementById('bulkTaskPasteInput');
+    if (!ta) return;
+    ta.value = buildBulkPasteTemplate();
+    updateBulkTaskSummary();
+    ta.focus();
+    showToast('Sample template inserted — edit fields and click Create Tasks');
+  });
+
   document.getElementById('bulkTaskParseToRowsBtn')?.addEventListener('click', () => {
     const parsed = parseBulkTaskLines(document.getElementById('bulkTaskPasteInput')?.value || '');
     if (!parsed.length) {
       showToast('Paste at least one task line first', 'error');
       return;
     }
-    bulkTaskRows = parsed.map(p => makeBulkTaskRow({ title: p.title, description: p.description }));
+    bulkTaskRows = parsed.map(p => makeBulkTaskRow({
+      title: p.title,
+      description: p.description,
+      status: p.status || undefined,
+      priority: p.priority || undefined,
+      endDate: p.endDate || undefined
+    }));
     setBulkTaskMode('rows');
     renderBulkTaskRows();
     showToast(`Loaded ${parsed.length} task${parsed.length === 1 ? '' : 's'} into Rows Builder`);

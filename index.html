@@ -196,7 +196,7 @@
       </nav>
 
       <div class="sidebar-footer">
-        <button type="button" class="app-version-tag app-version-btn" id="appVersion" title="About Clair, Policies &amp; Developer">Version 5.3.0</button>
+        <button type="button" class="app-version-tag app-version-btn" id="appVersion" title="About Clair, Policies &amp; Developer">Version 5.3.1</button>
       </div>
     </aside>
 
@@ -664,10 +664,14 @@
       <div id="bulkTaskPastePanel" style="display:none;">
         <div class="bt-paste-box">
           <div class="bt-paste-head">
-            <span>Enter one task per line. Optional description after <code>|</code> (e.g. <code>Fix login alignment | Check mobile viewport</code>).</span>
+            <span>One task per line. Empty or omitted fields inherit <strong>Shared Defaults</strong> above.</span>
             <span class="bt-paste-count" id="bulkTaskPasteCount">0 tasks detected</span>
           </div>
-          <textarea id="bulkTaskPasteInput" rows="7" placeholder="- Verify GST validation on invoice&#10;- Update release notes for v5.2.0 | Include Jira keys&#10;- Regression test Safari layout"></textarea>
+          <div class="bt-paste-format-bar">
+            <span class="bt-paste-schema"><code>Title</code> | <code>Description</code> | <code>Status</code> | <code>Priority</code> | <code>YYYY-MM-DD</code></span>
+            <button type="button" class="btn-ghost sm" id="bulkTaskInsertTemplateBtn">Insert Sample Template</button>
+          </div>
+          <textarea id="bulkTaskPasteInput" rows="7" placeholder="Title | Description | Status | Priority | Due Date&#10;Verify GST validation on invoice | Check edge cases & rounding | In Progress | High | 2026-12-12&#10;Update release notes for v5.3.0 | Include Jira keys & summary | To-Do | Medium | 2026-12-14&#10;Regression test Safari layout | Verify responsive modals | Done | Low | 2026-12-10"></textarea>
           <div class="bt-paste-foot">
             <button type="button" class="btn-ghost sm" id="bulkTaskParseToRowsBtn">Load into Rows Builder →</button>
           </div>

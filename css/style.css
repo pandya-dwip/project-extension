@@ -14160,10 +14160,22 @@ body.tour-dock-open .main {
   margin: 0;
 }
 
+.bt-defaults-grid .form-group input:not([type="checkbox"]),
+.bt-defaults-grid .form-group select {
+  min-height: 36px;
+  padding: 6px 10px;
+  font-size: 12.5px;
+}
+
+.bt-defaults-grid .form-group select:not([multiple]) {
+  padding-right: 30px;
+}
+
 .bt-search-input {
+  min-height: 34px !important;
   margin-bottom: 6px;
   font-size: 12px !important;
-  padding: 6px 9px !important;
+  padding: 6px 10px !important;
 }
 
 .bt-checklist {
@@ -14194,7 +14206,7 @@ body.tour-dock-open .main {
 .bt-rows-list {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 9px;
   max-height: 36vh;
   overflow-y: auto;
   padding-right: 2px;
@@ -14203,18 +14215,24 @@ body.tour-dock-open .main {
 .bt-row {
   display: flex;
   align-items: flex-start;
-  gap: 8px;
-  padding: 9px 10px;
-  border-radius: 10px;
+  gap: 9px;
+  padding: 10px 11px;
+  border-radius: 12px;
   background: var(--surface-2);
   border: 1px solid var(--border);
+  transition: border-color var(--transition), background-color var(--transition);
+}
+
+.bt-row:focus-within {
+  border-color: color-mix(in srgb, var(--accent) 40%, var(--border));
 }
 
 .bt-row-num {
-  width: 22px;
-  height: 22px;
+  width: 24px;
+  height: 24px;
   border-radius: 7px;
   background: color-mix(in srgb, var(--accent) 12%, var(--surface));
+  border: 1px solid color-mix(in srgb, var(--accent) 24%, var(--border));
   color: var(--accent);
   font-size: 11px;
   font-weight: 700;
@@ -14230,32 +14248,87 @@ body.tour-dock-open .main {
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 7px;
 }
 
 .bt-row-top {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 118px 105px 132px;
-  gap: 6px;
+  grid-template-columns: minmax(0, 1fr) 122px 108px 138px;
+  gap: 7px;
   align-items: center;
 }
 
 .bt-row input,
+.bt-row select,
+.bt-paste-box textarea {
+  width: 100%;
+  min-height: 36px;
+  padding: 7px 11px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background-color: var(--surface);
+  color: var(--text);
+  font-family: var(--font);
+  font-size: 12.8px;
+  line-height: 1.4;
+  box-shadow: 0 1px 1px rgba(15, 23, 42, 0.03);
+  transition: border-color var(--transition), box-shadow var(--transition), background-color var(--transition);
+}
+
+.bt-row input:hover,
+.bt-row select:hover,
+.bt-paste-box textarea:hover {
+  border-color: var(--border-hover);
+}
+
+.bt-row input:focus,
+.bt-row select:focus,
+.bt-paste-box textarea:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-light);
+  background-color: var(--surface);
+}
+
+.bt-row input::placeholder,
+.bt-paste-box textarea::placeholder {
+  color: var(--text-muted);
+  opacity: 0.85;
+}
+
 .bt-row select {
-  font-size: 12.5px;
-  padding: 6px 9px;
+  appearance: none;
+  -webkit-appearance: none;
+  padding-right: 28px;
+  cursor: pointer;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2394a3b8' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 9px center;
+  background-size: 13px;
+}
+
+.bt-row input[type="date"] {
+  cursor: pointer;
 }
 
 .bt-desc-input {
+  min-height: 34px !important;
   font-size: 12px !important;
   color: var(--text-secondary) !important;
 }
 
+.bt-paste-box textarea {
+  min-height: 140px;
+  resize: vertical;
+  padding: 10px 12px;
+  line-height: 1.5;
+}
+
 .bt-remove-btn {
-  width: 28px;
-  height: 28px;
+  width: 32px;
+  height: 36px;
   border: 1px solid var(--border);
-  border-radius: 7px;
+  border-radius: 9px;
   background: var(--surface);
   color: var(--text-muted);
   cursor: pointer;
@@ -14263,7 +14336,7 @@ body.tour-dock-open .main {
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
-  margin-top: 3px;
+  transition: border-color var(--transition), color var(--transition), background-color var(--transition);
 }
 
 .bt-remove-btn:hover:not(:disabled) {
@@ -14296,6 +14369,37 @@ body.tour-dock-open .main {
 .bt-paste-count {
   font-weight: 650;
   color: var(--accent);
+}
+
+.bt-paste-format-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 7px 10px;
+  border-radius: 9px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+}
+
+.bt-paste-schema {
+  font-size: 11.5px;
+  color: var(--text-secondary);
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+
+.bt-paste-schema code {
+  font-size: 11px;
+  padding: 1px 6px;
+  border-radius: 5px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  color: var(--text);
+  font-weight: 600;
 }
 
 .bt-paste-foot {

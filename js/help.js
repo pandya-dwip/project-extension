@@ -740,7 +740,7 @@ const renderRoadmapSvg = () => {
   return hlpWrapDiagram({
     id,
     title: 'Future Product Roadmap Pipeline',
-    subtitle: 'Clean, staged path from local-first v5.3.0 cloud-sync foundations to Developer + QA personas, Pro tiers, and team workspaces.',
+    subtitle: 'Clean, staged path from local-first v5.3.1 cloud-sync foundations to Developer + QA personas, Pro tiers, and team workspaces.',
     badge: 'Roadmap',
     vbW: 920,
     vbH: 188,
@@ -757,7 +757,7 @@ const renderHelpPage = () => {
     stats: [
       { label: 'Modules', value: HELP_MODULES.length },
       { label: 'Flow Diagrams', value: '5+' },
-      { label: 'Version', value: 'v5.3.0', color: '#4ade80' }
+      { label: 'Version', value: 'v5.3.1', color: '#4ade80' }
     ]
   });
 
@@ -867,7 +867,7 @@ const renderHelpCanvasContent = () => {
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
           </div>
           <div class="help-dh-title-wrap">
-            <h2>Architecture &amp; Core Philosophy <span class="help-dh-tag" style="background:var(--accent-subtle); color:var(--accent);">Local-First v5.3.0</span></h2>
+            <h2>Architecture &amp; Core Philosophy <span class="help-dh-tag" style="background:var(--accent-subtle); color:var(--accent);">Local-First v5.3.1</span></h2>
             <p class="help-dh-summary">Clair runs natively in your browser using SQLite WebAssembly + IndexedDB durability, synchronizing directly with Jira Cloud with zero remote servers.</p>
           </div>
         </div>
