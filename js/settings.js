@@ -586,18 +586,86 @@ const itemJiraKey = (item) => {
   return m ? m[1].toUpperCase() : '';
 };
 
-// Keys already present in this Clair project's Release Points (the one being
-// edited is read from the live editor buffer, not from saved state).
-const existingJiraKeysFor = (projectId) => {
-  const keys = new Set();
-  const editingId = (document.getElementById('releasePtId') || {}).value;
+// Keys already in the current checklist (currentKeys) and keys present in other Release Points /
+// Releases for this project (otherMap: KEY -> Set<release label>).
+const existingJiraKeyStatusFor = (projectId) => {
+  const currentKeys = new Set();
+  rpChecklistItems.forEach(i => {
+    const k = itemJiraKey(i);
+    if (k) currentKeys.add(k);
+  });
+
+  const otherMap = new Map();
+  const addOther = (k, label) => {
+    if (!k) return;
+    if (!otherMap.has(k)) otherMap.set(k, new Set());
+    if (label) otherMap.get(k).add(label);
+  };
+
+  const editingId = (document.getElementById('releasePtId') || {}).value || '';
+  const selectedReleaseId = (document.getElementById('releasePtRelease') || {}).value || '';
+  const relById = new Map((state.releases || []).map(r => [String(r.id), r]));
+  const currentRp = editingId ? (state.releasePoints || []).find(x => x.id === editingId) : null;
+  const activeReleaseId = selectedReleaseId || (currentRp && currentRp.releaseId) || '';
+
+  // Match the Clair project AND any sibling Clair projects linked to the same Jira project key (e.g. Web + Mobile)
+  const targetProj = (state.projects || []).find(p => String(p.id) === String(projectId));
+  const targetJiraKey = (targetProj && targetProj.jira && targetProj.jira.projectKey)
+    ? String(targetProj.jira.projectKey).toUpperCase()
+    : '';
+  const targetJiraSite = (targetProj && targetProj.jira && targetProj.jira.site) || '';
+  const relatedProjIds = new Set([String(projectId)]);
+  if (targetJiraKey) {
+    (state.projects || []).forEach(p => {
+      if (p.jira && String(p.jira.projectKey || '').toUpperCase() === targetJiraKey &&
+          (!targetJiraSite || !p.jira.site || p.jira.site === targetJiraSite)) {
+        relatedProjIds.add(String(p.id));
+      }
+    });
+  }
+  const keyPrefix = targetJiraKey ? `${targetJiraKey}-` : '';
+
   (state.releasePoints || []).forEach(rp => {
     if (rp.id === editingId) return;
-    if (!(rp.projectIds || (rp.projectId ? [rp.projectId] : [])).includes(projectId)) return;
-    (rp.checklistItems || []).forEach(i => { const k = itemJiraKey(i); if (k) keys.add(k); });
+    const rpPids = rp.projectIds || (rp.projectId ? [rp.projectId] : []);
+    const sameProjGroup = rpPids.some(pid => relatedProjIds.has(String(pid)));
+    const linkedRel = rp.releaseId ? relById.get(String(rp.releaseId)) : null;
+    const label = (linkedRel && linkedRel.name) || rp.title || 'another';
+    (rp.checklistItems || []).forEach(i => {
+      const k = itemJiraKey(i);
+      if (!k) return;
+      if (sameProjGroup || (keyPrefix && k.startsWith(keyPrefix))) {
+        addOther(k, label);
+      }
+    });
   });
-  rpChecklistItems.forEach(i => { const k = itemJiraKey(i); if (k) keys.add(k); });
-  return keys;
+
+  // Also detect tickets listed directly in other Releases' Work Items
+  (state.releases || []).forEach(r => {
+    if (activeReleaseId && String(r.id) === String(activeReleaseId)) return;
+    const projIds = r.projectIds || (r.projectId ? [r.projectId] : []);
+    const sameProjGroup = projIds.some(pid => relatedProjIds.has(String(pid)));
+    const label = r.name || (r.versions && r.versions[0]) || r.version || 'another';
+    const matches = String(r.workItems || '').match(/\b[A-Z][A-Z0-9_]*-\d+\b/gi) || [];
+    matches.forEach(rawKey => {
+      const k = rawKey.toUpperCase();
+      if (sameProjGroup || (keyPrefix && k.startsWith(keyPrefix))) {
+        addOther(k, label);
+      }
+    });
+  });
+
+  return { currentKeys, otherMap };
+};
+
+const existingJiraKeysFor = (projectId) => existingJiraKeyStatusFor(projectId).currentKeys;
+
+const formatOtherReleaseBadge = (names) => {
+  if (!names || !names.length) return '';
+  if (names.length === 1 && /\brelease\b/i.test(names[0])) {
+    return `Included in ${names[0]}`;
+  }
+  return `Included in ${names.join(', ')} release`;
 };
 
 const rpLinkedJiraProjects = () => {
@@ -624,6 +692,7 @@ const openJiraImportPanel = (projectId) => {
   const linked = rpLinkedJiraProjects();
   const proj = linked.find(p => p.id === projectId) || linked[0];
   if (!panel || !proj) return;
+  if (typeof syncChecklistItemsFromDOM === 'function') syncChecklistItemsFromDOM();
   document.getElementById('bulkAddPanel').style.display = 'none';
   document.getElementById('bulkAssignPanel').style.display = 'none';
   panel.style.display = 'block';
@@ -725,21 +794,29 @@ const renderJiraIssueList = () => {
   const list = document.getElementById('jiraIssueList');
   if (!list || !jiraImport) return;
   const ji = jiraImport;
-  const existing = existingJiraKeysFor(ji.projectId);
+  const { currentKeys, otherMap } = existingJiraKeyStatusFor(ji.projectId);
   const nameFilter = ji.assignee && ji.assignee.startsWith('name:') ? ji.assignee.slice(5).toLowerCase() : '';
   const visible = nameFilter
     ? ji.issues.filter(i => (i.assignee || '').trim().toLowerCase() === nameFilter)
     : ji.issues;
 
   let html = visible.map(i => {
-    const dup = existing.has(i.key.toUpperCase());
+    const keyUpper = String(i.key || '').toUpperCase();
+    const inCurrent = currentKeys.has(keyUpper);
+    const otherNames = !inCurrent && otherMap.has(keyUpper) ? Array.from(otherMap.get(keyUpper)) : [];
+    const inOther = otherNames.length > 0;
+    const locked = inCurrent || inOther;
+    const badgeHtml = inCurrent
+      ? '<span class="jira-dup">Already included</span>'
+      : (inOther ? `<span class="jira-other-rel">${jiraEsc(formatOtherReleaseBadge(otherNames))}</span>` : '');
+    const rowCls = inCurrent ? ' is-dup' : (inOther ? ' is-dup is-other-rel' : '');
     return `
-      <label class="jira-issue${dup ? ' is-dup' : ''}">
-        <input type="checkbox" data-jira-key="${jiraEsc(i.key)}" ${dup ? 'disabled' : ''} ${!dup && ji.selected.has(i.key) ? 'checked' : ''} />
+      <label class="jira-issue${rowCls}">
+        <input type="checkbox" data-jira-key="${jiraEsc(i.key)}" ${locked ? 'disabled' : ''} ${!locked && ji.selected.has(i.key) ? 'checked' : ''} />
         <span class="jira-issue-key">${jiraEsc(i.key)}</span>
         <span class="jira-issue-sum">${jiraEsc(i.summary)}</span>
         <span class="jira-issue-asg">${i.assignee ? jiraEsc(i.assignee) : '<em>Unassigned</em>'}</span>
-        ${dup ? '<span class="jira-dup">Already added</span>' : ''}
+        ${badgeHtml}
       </label>`;
   }).join('');
   if (ji.loading) html += `<div class="jira-state">Loading tickets…</div>`;
@@ -785,27 +862,28 @@ const importSelectedJiraIssues = () => {
   const ji = jiraImport;
   if (!ji || !ji.selected.size) return;
   syncChecklistItemsFromDOM();
-  const existing = existingJiraKeysFor(ji.projectId);
+  const { currentKeys, otherMap } = existingJiraKeyStatusFor(ji.projectId);
   let added = 0;
   const skipped = [];
   ji.selected.forEach(issue => {
     const key = issue.key.toUpperCase();
-    if (existing.has(key)) { skipped.push(issue.key); return; }
+    if (currentKeys.has(key) || otherMap.has(key)) { skipped.push(issue.key); return; }
     // Link to a Clair developer only on an exact (case-insensitive) name match.
     const dev = issue.assignee ? state.developers.find(d => (d.name || '').trim().toLowerCase() === issue.assignee.trim().toLowerCase()) : null;
     rpChecklistItems.push({
       id: uid(), text: issue.summary, ticket: issue.url, developerId: dev ? dev.id : '', done: false,
       jiraKey: issue.key, jiraIssueId: issue.id, jiraAssignee: issue.assignee || '',
-      jiraStatus: issue.status || '', jiraStatusCategory: issue.statusCategory || ''
+      jiraStatus: issue.status || '', jiraStatusCategory: issue.statusCategory || '',
+      jiraType: issue.type || '', jiraPriority: issue.priority || ''
     });
-    existing.add(key);
+    currentKeys.add(key);
     added++;
   });
   closeJiraImportPanel();
   renderChecklistEditor();
   const parts = [];
   if (added) parts.push(`Added ${added} Jira ticket${added === 1 ? '' : 's'} — click Save Release Point to keep them`);
-  if (skipped.length) parts.push(`${skipped.length} already in this project's release points (${skipped.join(', ')}), skipped`);
+  if (skipped.length) parts.push(`${skipped.length} already included in a release (${skipped.join(', ')}), skipped`);
   showToast(parts.join(' · ') || 'Nothing to add', added ? 'success' : 'error');
 };
 

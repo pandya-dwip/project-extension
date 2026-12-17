@@ -10547,9 +10547,11 @@ a.st-btn { text-decoration: none; }
 .jira-issue-sum { color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .jira-issue-asg { color: var(--text-secondary); font-size: 11.5px; white-space: nowrap; }
 .jira-issue-asg em { color: var(--text-muted); }
-.jira-issue.is-dup { cursor: default; opacity: 0.65; }
+.jira-issue.is-dup { cursor: default; opacity: 0.72; }
 .jira-issue.is-dup:hover { background: transparent; }
-.jira-dup { grid-column: 3 / -1; font-size: 10.5px; font-weight: 600; color: var(--warning); }
+.jira-dup { grid-column: 3 / -1; justify-self: start; font-size: 10.5px; font-weight: 600; color: var(--warning); background: var(--warning-light); border: 1px solid color-mix(in srgb, var(--warning) 24%, transparent); padding: 2px 8px; border-radius: 999px; }
+.jira-issue.is-other-rel { cursor: default; }
+.jira-other-rel { grid-column: 3 / -1; justify-self: start; font-size: 10.5px; font-weight: 600; color: var(--info); background: var(--info-light); border: 1px solid color-mix(in srgb, var(--info) 24%, transparent); padding: 2px 8px; border-radius: 999px; }
 .jira-import-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 10px; }
 .jira-sel-count { font-size: 12px; font-weight: 500; color: var(--text-secondary); }
 .jira-import-foot .btn-accent { font-size: 12px; padding: 6px 16px; height: 32px; }
@@ -10559,7 +10561,7 @@ a.st-btn { text-decoration: none; }
   .jira-import-assignee { width: 100%; max-width: none; }
   .jira-issue { grid-template-columns: 16px minmax(0, 1fr); }
   .jira-issue-key { grid-column: 2; }
-  .jira-issue-sum, .jira-issue-asg, .jira-dup { grid-column: 2; white-space: normal; }
+  .jira-issue-sum, .jira-issue-asg, .jira-dup, .jira-other-rel { grid-column: 2; white-space: normal; }
   .jira-linked-actions { margin-left: 0; }
 }
 

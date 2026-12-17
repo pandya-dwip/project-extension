@@ -4,7 +4,7 @@
 
 **A local-first project & release tracker with optional cloud sync — built as a Chrome Extension**
 
-![Version](https://img.shields.io/badge/version-5.3.1-informational?style=flat-square)
+![Version](https://img.shields.io/badge/version-5.4.0-informational?style=flat-square)
 ![Platform](https://img.shields.io/badge/platform-Chrome%20Extension-4285F4?style=flat-square&logo=googlechrome&logoColor=white)
 ![Manifest](https://img.shields.io/badge/manifest-V3-success?style=flat-square)
 ![Stack](https://img.shields.io/badge/stack-Vanilla%20JS%20%2F%20HTML%20%2F%20CSS-F7DF1E?style=flat-square)
@@ -53,6 +53,16 @@ The current app version is displayed in the sidebar footer and is always read di
 ---
 
 ## What's New
+
+### v5.4.0
+
+#### Release Points Jira Import: Cross-Release Badges & Locking ([`js/settings.js`](js/settings.js), [`css/style.css`](css/style.css))
+- **Current vs. Other Release Indicators (`existingJiraKeyStatusFor`)** — separates tickets already in the open Release Point (**`Already included`**, amber pill) from tickets present in other Release Points or Releases (**`Included in {Release Name} release`**, cool sky-blue pill), locking selection on both so already-released tickets cannot be re-checked.
+- **Sibling Project & Live Edit Sync** — detects matching Jira keys across sibling Clair projects sharing the same Jira project key and site (e.g. Web + Mobile projects) and syncs unsaved checklist edits before opening the import list.
+
+#### Excel Release Workbook: Ticket Type & Priority ([`js/excel-report.js`](js/excel-report.js), [`lib/jira.js`](lib/jira.js), [`js/settings.js`](js/settings.js))
+- **Inline Ticket Type & Priority Display** — enriches Jira ticket references across **Releases** (`Work Items`) and **Release Details** (`Work Items` plus clickable `Ticket / Jira Link` hyperlinks) as `KEY-123 (Type · Priority)`.
+- **Cached + Live Batch Enrichment** — captures `jiraType` and `jiraPriority` during ticket import (`searchIssues` / `importSelectedJiraIssues`), resolves cached `jiraSync` & `autoQa` metadata, and batch-fetches any uncached ticket metadata via `ClairJira.getIssueMeta()`.
 
 ### v5.3.1
 
@@ -997,7 +1007,7 @@ DEVELOPER ─┬── PROJECT       (developer.projectIds[])
 
 ```
 project-extension/
-├── manifest.json            Chrome MV3 metadata, permissions, CSP (wasm-unsafe-eval), version (currently 5.3.1)
+├── manifest.json            Chrome MV3 metadata, permissions, CSP (wasm-unsafe-eval), version (currently 5.4.0)
 ├── index.html               Static shell: sidebar, top bar, modals, form controls
 ├── background.js            Service worker — tab lifecycle, scheduled automatic backup, scheduled Jira sync
 ├── supabase-config.example.js  Template for Supabase URL & Publishable/Anon key (copy -> supabase-config.js, gitignored)

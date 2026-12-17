@@ -252,6 +252,104 @@ const generateExcelReport = async () => {
   let testCases = (state.testCases || []).filter(tc => projectIdSet.has(tc.projectId));
   if (tcStatusFilter) testCases = testCases.filter(tc => (tc.status || 'Not executed') === tcStatusFilter);
 
+  // ── Ticket Type & Priority Resolution (Releases & Release Points) ──
+  const extractXlJiraKey = (val) => {
+    if (!val) return '';
+    if (typeof val === 'object') {
+      if (val.jiraKey) return String(val.jiraKey).trim().toUpperCase();
+      val = val.ticket || '';
+    }
+    const raw = String(val).trim();
+    const m = raw.match(/\/browse\/([A-Z][A-Z0-9_]*-\d+)/i) || raw.match(/\b([A-Z][A-Z0-9_]*-\d+)\b/i);
+    return m ? m[1].toUpperCase() : '';
+  };
+
+  const xlJiraMetaByKey = new Map();
+  const rememberMeta = (k, t, p) => {
+    if (!k) return;
+    const keyU = String(k).trim().toUpperCase();
+    if (!keyU) return;
+    const cur = xlJiraMetaByKey.get(keyU) || { type: '', priority: '' };
+    const typeStr = String(t || '').trim();
+    const prioStr = String(p || '').trim();
+    if (!cur.type && typeStr && typeStr.toLowerCase() !== 'unknown') cur.type = typeStr;
+    if (!cur.priority && prioStr && prioStr.toLowerCase() !== 'unknown') cur.priority = prioStr;
+    if (cur.type || cur.priority) xlJiraMetaByKey.set(keyU, cur);
+  };
+  (state.jiraSync || []).forEach(rec => {
+    (rec.issues || []).forEach(iss => rememberMeta(iss && iss.key, iss && iss.type, iss && iss.priority));
+  });
+  (state.releasePoints || []).forEach(rp => {
+    (rp.checklistItems || []).forEach(it => rememberMeta(extractXlJiraKey(it), it && it.jiraType, it && it.jiraPriority));
+  });
+  (state.tasks || []).forEach(t => {
+    ((t.autoQa && t.autoQa.tickets) || []).forEach(tk => rememberMeta(tk && tk.key, tk && tk.type, tk && tk.priority));
+  });
+
+  // Collect any Jira keys used in exported Releases / Release Points missing type or priority
+  const missingMetaKeys = new Set();
+  const needsLookup = (keyU) => {
+    const cur = xlJiraMetaByKey.get(keyU);
+    return !cur || !cur.type || !cur.priority;
+  };
+  releases.forEach(r => {
+    (String(r.workItems || '').match(/\b[A-Z][A-Z0-9_]*-\d+\b/gi) || []).forEach(k => {
+      const u = k.toUpperCase();
+      if (needsLookup(u)) missingMetaKeys.add(u);
+    });
+  });
+  releasePoints.forEach(rp => {
+    (rp.checklistItems || []).forEach(it => {
+      const k = extractXlJiraKey(it);
+      if (k && needsLookup(k)) missingMetaKeys.add(k);
+    });
+  });
+  if (missingMetaKeys.size > 0 && typeof jiraConnected === 'function' && jiraConnected() && typeof ClairJira !== 'undefined') {
+    try {
+      if (typeof ClairJira.getIssueMeta === 'function') {
+        const fetched = await ClairJira.getIssueMeta(Array.from(missingMetaKeys));
+        Object.entries(fetched || {}).forEach(([k, m]) => rememberMeta(k, m && m.type, m && m.priority));
+      } else if (typeof ClairJira.getIssueTypes === 'function') {
+        const fetchedTypes = await ClairJira.getIssueTypes(Array.from(missingMetaKeys));
+        Object.entries(fetchedTypes || {}).forEach(([k, t]) => rememberMeta(k, t, ''));
+      }
+    } catch (e) { /* offline or rate-limited; fall back to cached metadata */ }
+  }
+
+  const formatMetaTag = (type, priority) => [type, priority].filter(Boolean).join(' · ');
+
+  const formatXlWorkItemsWithTypes = (workItems) => {
+    const raw = String(workItems || '').trim();
+    if (!raw) return '—';
+    return raw.replace(/(\b[A-Z][A-Z0-9_]*-\d+\b)(?!\s*\([^)]+\))/gi, (match, key) => {
+      const m = xlJiraMetaByKey.get(key.toUpperCase());
+      const tag = m ? formatMetaTag(m.type, m.priority) : '';
+      return tag ? `${key} (${tag})` : match;
+    });
+  };
+
+  const formatXlChecklistTicket = (it) => {
+    const raw = String(it && it.ticket ? it.ticket : '').trim();
+    const key = extractXlJiraKey(it);
+    const cached = key ? xlJiraMetaByKey.get(key) : null;
+    const type = (it && it.jiraType) || (cached && cached.type) || '';
+    const priority = (it && it.jiraPriority) || (cached && cached.priority) || '';
+    const tag = formatMetaTag(type, priority);
+    if (!raw) {
+      if (key && tag) return { isUrl: false, text: `${key} (${tag})` };
+      return { isUrl: false, text: key || '—' };
+    }
+    const isUrl = /^https?:\/\//i.test(raw);
+    if (isUrl) {
+      const display = key ? (tag ? `${key} (${tag})` : key) : raw;
+      return { isUrl: true, text: display, hyperlink: raw };
+    }
+    if (key && tag && !/\([^)]+\)/.test(raw)) {
+      return { isUrl: false, text: `${raw} (${tag})` };
+    }
+    return { isUrl: false, text: raw };
+  };
+
   const wb = new ExcelJS.Workbook();
   wb.creator = 'Clair Task & Project Tracker';
   wb.created = new Date();
@@ -611,6 +709,7 @@ const generateExcelReport = async () => {
   styleHeaderRow(relSheet.getRow(2), CAT_XL.releases);
   releases.forEach((r, i) => {
     const rowNum = 3 + i;
+    const workItemsText = formatXlWorkItemsWithTypes(r.workItems);
     const values = [
       i + 1,
       r.name,
@@ -620,7 +719,7 @@ const generateExcelReport = async () => {
       r.releaseDate ? new Date(r.releaseDate) : null,
       r.managerName || '—',
       (r.developerIds || []).map(getDevName).join(', ') || '—',
-      r.workItems || '—'
+      workItemsText
     ];
     values.forEach((v, c) => { relSheet.getCell(rowNum, c + 1).value = v; });
     const row = relSheet.getRow(rowNum);
@@ -639,7 +738,7 @@ const generateExcelReport = async () => {
     row.getCell(7).alignment = { vertical: 'middle', horizontal: 'left', indent: 1 };
     row.getCell(8).alignment = { vertical: 'middle', horizontal: 'left', wrapText: true, indent: 1 };
     row.getCell(9).alignment = { vertical: 'middle', horizontal: 'left', wrapText: true, indent: 1 };
-    row.height = (r.workItems && r.workItems.length > 50) ? 32 : 24;
+    row.height = (workItemsText !== '—' && workItemsText.length > 50) ? 34 : 24;
   });
   if (!releases.length) {
     relSheet.mergeCells(3, 1, 3, relCols.length);
@@ -875,6 +974,7 @@ const generateExcelReport = async () => {
       const relDate = r.releaseDate ? new Date(r.releaseDate) : null;
       const vers = (r.versions && r.versions.length ? r.versions : [r.version]).filter(Boolean).join(', ') || '—';
       const devNames = (r.developerIds || []).map(getDevName).join(', ') || '—';
+      const workItemsText = formatXlWorkItemsWithTypes(r.workItems);
 
       const row = relDetailSheet.getRow(rdRow);
       const values = [
@@ -886,7 +986,7 @@ const generateExcelReport = async () => {
         relDate,
         r.managerName || '—',
         devNames,
-        r.workItems || '—',
+        workItemsText,
         r.description || '—',
         r.notes || '—',
         linkedSummary
@@ -910,7 +1010,7 @@ const generateExcelReport = async () => {
       row.getCell(11).alignment = { vertical: 'middle', horizontal: 'left', wrapText: true, indent: 1 };
       row.getCell(12).alignment = { vertical: 'middle', horizontal: 'center', wrapText: true };
 
-      const hasLongText = (r.workItems && r.workItems.length > 50) || (r.description && r.description.length > 50) || (r.notes && r.notes.length > 50);
+      const hasLongText = (workItemsText !== '—' && workItemsText.length > 50) || (r.description && r.description.length > 50) || (r.notes && r.notes.length > 50);
       row.height = hasLongText ? 36 : 24;
 
       rdRow++;
@@ -1013,6 +1113,9 @@ const generateExcelReport = async () => {
         text: it.text,
         done: it.done,
         ticket: it.ticket || '',
+        jiraKey: it.jiraKey || '',
+        jiraType: it.jiraType || '',
+        jiraPriority: it.jiraPriority || '',
         developerId: it.developerId || (rp.developerIds && rp.developerIds.length === 1 ? rp.developerIds[0] : null),
         relStatus: linkedRelease ? linkedRelease.status : (rp.releaseType || '—'),
         relDate: linkedRelease && linkedRelease.releaseDate ? new Date(linkedRelease.releaseDate) : (rp.updatedAt ? new Date(rp.updatedAt) : null)
@@ -1053,16 +1156,12 @@ const generateExcelReport = async () => {
       row.getCell(7).value = itemStatus;
       row.getCell(8).value = devName;
 
-      if (it.ticket) {
-        const isUrl = /^https?:\/\//i.test(it.ticket.trim());
-        if (isUrl) {
-          row.getCell(9).value = { text: it.ticket.trim(), hyperlink: it.ticket.trim() };
-          row.getCell(9).font = { name: 'Segoe UI', size: 9, color: { argb: 'FF1565C0' }, underline: true };
-        } else {
-          row.getCell(9).value = it.ticket.trim();
-        }
+      const formattedTicket = formatXlChecklistTicket(it);
+      if (formattedTicket.isUrl) {
+        row.getCell(9).value = { text: formattedTicket.text, hyperlink: formattedTicket.hyperlink };
+        row.getCell(9).font = { name: 'Segoe UI', size: 9, color: { argb: 'FF1565C0' }, underline: true };
       } else {
-        row.getCell(9).value = '—';
+        row.getCell(9).value = formattedTicket.text;
       }
 
       row.getCell(10).value = it.text;
