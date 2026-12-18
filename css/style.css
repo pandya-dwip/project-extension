@@ -14313,7 +14313,15 @@ body.tour-dock-open .main {
   cursor: pointer;
 }
 
-.bt-desc-input {
+.bt-row-sub {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 7px;
+  align-items: center;
+}
+
+.bt-desc-input,
+.bt-workdone-input {
   min-height: 34px !important;
   font-size: 12px !important;
   color: var(--text-secondary) !important;
@@ -14430,7 +14438,8 @@ body.tour-dock-open .main {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .bt-assign-grid,
-  .bt-row-top {
+  .bt-row-top,
+  .bt-row-sub {
     grid-template-columns: 1fr;
   }
 }

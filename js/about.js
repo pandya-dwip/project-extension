@@ -10,12 +10,12 @@ const DEVELOPER_EMAIL = 'aydnapdwip@gmail.com';
 const getClairVersion = () => {
   try {
     if (typeof chrome !== 'undefined' && chrome.runtime && typeof chrome.runtime.getManifest === 'function') {
-      return chrome.runtime.getManifest().version || '5.4.0';
+      return chrome.runtime.getManifest().version || '5.4.1';
     }
   } catch (e) { /* ignore */ }
   const tag = document.getElementById('appVersion')?.textContent || '';
   const m = tag.match(/(\d+\.\d+\.\d+)/);
-  return m ? m[1] : '5.4.0';
+  return m ? m[1] : '5.4.1';
 };
 
 const openAboutPage = (tab = 'all') => {

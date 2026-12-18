@@ -4,7 +4,7 @@
 
 **A local-first project & release tracker with optional cloud sync — built as a Chrome Extension**
 
-![Version](https://img.shields.io/badge/version-5.4.0-informational?style=flat-square)
+![Version](https://img.shields.io/badge/version-5.4.1-informational?style=flat-square)
 ![Platform](https://img.shields.io/badge/platform-Chrome%20Extension-4285F4?style=flat-square&logo=googlechrome&logoColor=white)
 ![Manifest](https://img.shields.io/badge/manifest-V3-success?style=flat-square)
 ![Stack](https://img.shields.io/badge/stack-Vanilla%20JS%20%2F%20HTML%20%2F%20CSS-F7DF1E?style=flat-square)
@@ -53,6 +53,12 @@ The current app version is displayed in the sidebar footer and is always read di
 ---
 
 ## What's New
+
+### v5.4.1
+
+#### Bulk Create Tasks: Work Done Field & 6-Column Quick Paste ([`index.html`](index.html), [`js/modals.js`](js/modals.js), [`css/style.css`](css/style.css))
+- **Work Done Input in Rows Builder** — added `.bt-workdone-input` beside `.bt-desc-input` inside `.bt-row-sub` (`grid-template-columns: 1fr 1fr`, collapsing cleanly on smaller viewports) so bulk-created tasks capture **Work Done** notes directly instead of defaulting to empty.
+- **6-Column Quick Paste & Legacy Compatibility** — updated the Quick Paste schema (`Title | Description | Work Done | Status | Priority | Due Date`), sample template (`buildBulkPasteTemplate()`), and parser (`parseBulkTaskLines()`) while keeping backwards compatibility for 5-column pastes (`Title | Description | Status | Priority | Due Date`).
 
 ### v5.4.0
 
@@ -1007,7 +1013,7 @@ DEVELOPER ─┬── PROJECT       (developer.projectIds[])
 
 ```
 project-extension/
-├── manifest.json            Chrome MV3 metadata, permissions, CSP (wasm-unsafe-eval), version (currently 5.4.0)
+├── manifest.json            Chrome MV3 metadata, permissions, CSP (wasm-unsafe-eval), version (currently 5.4.1)
 ├── index.html               Static shell: sidebar, top bar, modals, form controls
 ├── background.js            Service worker — tab lifecycle, scheduled automatic backup, scheduled Jira sync
 ├── supabase-config.example.js  Template for Supabase URL & Publishable/Anon key (copy -> supabase-config.js, gitignored)

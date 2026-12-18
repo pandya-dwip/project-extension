@@ -965,10 +965,10 @@ const buildBulkPasteTemplate = () => {
     return d.toISOString().split('T')[0];
   };
   return [
-    'Title | Description | Status | Priority | Due Date',
-    `Verify GST validation on invoice | Check edge cases & rounding | In Progress | High | ${addDays(2)}`,
-    `Update release notes for v5.3.0 | Include Jira keys & summary | To-Do | Medium | ${addDays(5)}`,
-    `Regression test Safari layout | Verify responsive modals | Done | Low | ${addDays(0)}`
+    'Title | Description | Work Done | Status | Priority | Due Date',
+    `Verify GST validation on invoice | Check edge cases & rounding | Validated negative & zero totals | In Progress | High | ${addDays(2)}`,
+    `Update release notes for v5.4.1 | Include Jira keys & summary | | To-Do | Medium | ${addDays(5)}`,
+    `Regression test Safari layout | Verify responsive modals | Tested all modals on Safari 18 | Done | Low | ${addDays(0)}`
   ].join('\n');
 };
 
@@ -982,13 +982,30 @@ const parseBulkTaskLines = (raw) => {
       const parts = clean.split('|').map(s => s.trim());
       const title = parts[0] || '';
       const description = parts[1] || '';
-      const status = normalizeBulkStatus(parts[2] || '');
-      const priority = normalizeBulkPriority(parts[3] || '');
-      const endDate = normalizeBulkDate(parts[4] || '');
-      // Skip optional pasted header line like "Title | Description | Status | Priority | Due Date"
-      const isHeader = title.toLowerCase() === 'title' && /desc/i.test(description) && (!parts[2] || /status/i.test(parts[2]));
+
+      // Skip optional pasted header line (5-col or 6-col)
+      const isHeader = title.toLowerCase() === 'title' && /desc/i.test(description);
       if (isHeader) return null;
-      return { title, description, status, priority, endDate };
+
+      // Support both 6-col (Title | Desc | Work Done | Status | Priority | Due)
+      // and legacy 5-col (Title | Desc | Status | Priority | Due) formats cleanly.
+      const col2IsStatus = parts.length === 5 && !!normalizeBulkStatus(parts[2] || '');
+      let workDone = '';
+      let status = '';
+      let priority = '';
+      let endDate = '';
+
+      if (col2IsStatus) {
+        status = normalizeBulkStatus(parts[2] || '');
+        priority = normalizeBulkPriority(parts[3] || '');
+        endDate = normalizeBulkDate(parts[4] || '');
+      } else {
+        workDone = parts[2] || '';
+        status = normalizeBulkStatus(parts[3] || '');
+        priority = normalizeBulkPriority(parts[4] || '');
+        endDate = normalizeBulkDate(parts[5] || '');
+      }
+      return { title, description, workDone, status, priority, endDate };
     })
     .filter(item => item && item.title.length > 0);
 };
@@ -1010,6 +1027,7 @@ const syncBulkTaskRowsFromDOM = () => {
     bulkTaskRows[idx].priority = rowEl.querySelector('.bt-prio-select')?.value || 'Medium';
     bulkTaskRows[idx].endDate = rowEl.querySelector('.bt-due-input')?.value || '';
     bulkTaskRows[idx].description = rowEl.querySelector('.bt-desc-input')?.value || '';
+    bulkTaskRows[idx].workDone = rowEl.querySelector('.bt-workdone-input')?.value || '';
   });
 };
 
@@ -1041,6 +1059,7 @@ const makeBulkTaskRow = (overrides = {}) => {
   return {
     title: overrides.title || '',
     description: overrides.description || '',
+    workDone: overrides.workDone || '',
     status: overrides.status || defs.status,
     priority: overrides.priority || defs.priority,
     endDate: overrides.endDate !== undefined ? overrides.endDate : defs.endDate
@@ -1067,7 +1086,10 @@ const renderBulkTaskRows = () => {
           </select>
           <input type="date" class="bt-due-input" value="${escapeHtml(row.endDate || '')}" title="Due date" aria-label="Due date" />
         </div>
-        <input type="text" class="bt-desc-input" value="${escapeHtml(row.description)}" placeholder="Optional description / notes…" />
+        <div class="bt-row-sub">
+          <input type="text" class="bt-desc-input" value="${escapeHtml(row.description)}" placeholder="Optional description / notes…" />
+          <input type="text" class="bt-workdone-input" value="${escapeHtml(row.workDone || '')}" placeholder="Work done (optional)…" />
+        </div>
       </div>
       <button type="button" class="bt-remove-btn" data-bt-remove="${idx}" title="Remove row" aria-label="Remove row" ${bulkTaskRows.length <= 1 ? 'disabled' : ''}>✕</button>
     </div>
@@ -1161,6 +1183,7 @@ const saveBulkTasks = async () => {
     entries = pasted.map(p => ({
       title: p.title,
       description: p.description,
+      workDone: p.workDone || '',
       status: p.status || defs.status,
       priority: p.priority || defs.priority,
       endDate: p.endDate || defs.endDate
@@ -1171,6 +1194,7 @@ const saveBulkTasks = async () => {
       .map(r => ({
         title: String(r.title || '').trim(),
         description: String(r.description || '').trim(),
+        workDone: String(r.workDone || '').trim(),
         status: r.status || defs.status,
         priority: r.priority || defs.priority,
         endDate: r.endDate || ''
@@ -1188,7 +1212,7 @@ const saveBulkTasks = async () => {
     id: uid(),
     title: e.title,
     description: e.description,
-    workDone: '',
+    workDone: e.workDone,
     tags: [...defs.tags],
     startDate: defs.startDate,
     endDate: e.endDate,
@@ -1289,6 +1313,7 @@ const initBulkTaskModal = () => {
     bulkTaskRows = parsed.map(p => makeBulkTaskRow({
       title: p.title,
       description: p.description,
+      workDone: p.workDone || '',
       status: p.status || undefined,
       priority: p.priority || undefined,
       endDate: p.endDate || undefined
